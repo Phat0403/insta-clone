@@ -1,0 +1,98 @@
+# insta-clone
+
+An Instagram-style photo sharing app built as a full-stack portfolio project: Java 25 / Spring Boot
+backend, React web app, PostgreSQL, Valkey and S3-compatible storage. Planning lives in
+[`openspec/`](openspec/) (one change per feature) and work is tracked in GitHub issues.
+
+Current state: walking skeleton. The web app shows whether the API is up and which versions are
+running. See [`docs/architecture.md`](docs/architecture.md) for the module layout and conventions.
+
+## Prerequisites
+
+- JDK 25 (`java -version`)
+- Node.js 22.12+ (24 LTS recommended) and npm
+- Docker with Docker Compose v2
+
+Maven is not needed: the backend uses the Maven Wrapper (`./mvnw`, or `mvnw.cmd` on Windows).
+
+## Run it locally
+
+All commands run from the repository root unless noted.
+
+1. Start the dependencies (Postgres, Valkey, MinIO). Host ports are 15432, 16379 and 19000/19001
+   so they do not clash with other local projects:
+
+   ```sh
+   docker compose -f deploy/compose.dev.yaml up -d
+   ```
+
+2. Build the backend once (installs the shared `common` module):
+
+   ```sh
+   cd backend && ./mvnw install -DskipTests
+   ```
+
+3. Start the API (http://localhost:8080; management on 8081). It applies database migrations on
+   startup:
+
+   ```sh
+   cd backend && ./mvnw -pl api spring-boot:run
+   ```
+
+4. Start the worker (management on http://localhost:8082):
+
+   ```sh
+   cd backend && ./mvnw -pl worker spring-boot:run
+   ```
+
+5. Start the web app and open http://localhost:5173:
+
+   ```sh
+   cd web && npm ci && npm run dev
+   ```
+
+The status page should show the API as **Operational** with version `dev`.
+
+Stop everything with `docker compose -f deploy/compose.dev.yaml down` (add `-v` to delete the
+local data).
+
+## Tests
+
+Backend unit and integration tests (integration tests start real containers, so Docker must run):
+
+```sh
+cd backend && ./mvnw verify
+```
+
+Web checks:
+
+```sh
+cd web && npm run lint && npm run typecheck && npm test && npm run build
+```
+
+End-to-end tests run the browser against the API image from the compose `app` profile:
+
+```sh
+docker compose -f deploy/compose.dev.yaml --profile app up -d --build
+cd web && npx playwright install chromium && npm run e2e
+```
+
+## Changing the API contract
+
+`docs/api/openapi.json` is a committed snapshot of the API's OpenAPI document, and the web app's
+types in `web/src/api/schema.d.ts` are generated from it. The backend build fails when the running
+API no longer matches the snapshot. After an intended API change:
+
+```sh
+cd backend && ./mvnw -pl api -am verify -Dit.test=OpenApiSnapshotIT \
+  -Dfailsafe.failIfNoSpecifiedTests=false -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dopenapi.update=true
+cd ../web && npm run gen:api
+```
+
+Commit both files.
+
+## Third-party code
+
+The web UI foundation is derived from vibeX and shadcn/ui (both MIT); see
+[`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md).

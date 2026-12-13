@@ -1,0 +1,9 @@
+# Matches deploy/compose.dev.yaml. Port 8082 so it can run next to the api (management on 8081).
+server:
+  port: 8082
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:15432/insta
+    username: insta
+    password: insta

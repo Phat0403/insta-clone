@@ -1,0 +1,3 @@
+-- Baseline: intentionally empty. Feature changes add their tables from V2 onwards.
+-- Migrations must stay backward compatible (expand/contract) so the previous release keeps
+-- running against the new schema during a rollback.

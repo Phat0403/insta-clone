@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: worker
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    hikari:
+      connection-timeout: 5000
+  web:
+    resources:
+      add-mappings: false
+
+# The worker serves nothing but management endpoints, on the internal management port.
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, database
+  health:
+    db:
+      enabled: false
+
+app:
+  health:
+    check-timeout: 3s

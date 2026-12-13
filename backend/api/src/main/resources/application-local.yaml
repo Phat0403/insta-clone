@@ -1,0 +1,12 @@
+# Matches deploy/compose.dev.yaml, so `./mvnw -pl api spring-boot:run` needs no extra config.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:15432/insta
+    username: insta
+    password: insta
+  data:
+    redis:
+      host: localhost
+      port: 16379
+  flyway:
+    enabled: true

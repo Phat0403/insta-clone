@@ -22,7 +22,8 @@ Greenfield repository (see proposal.md - Why). The stack is fixed by the project
 `backend/pom.xml` is the parent (Spring Boot parent BOM, Java 25, Maven Wrapper committed). `common` holds shared code (ID generation later, config properties, shared test fixtures via a `test-jar`); `api` and `worker` each have their own `@SpringBootApplication` and Dockerfile; `datagen` is a plain CLI jar. Alternative: Gradle - rejected; plan fixes Maven. Alternative: one app with profiles for api/worker - rejected; two deployables lets the worker scale and fail independently.
 
 ### D2. Health endpoints
-- Public `GET /api/v1/health` is a small controller that aggregates Spring Boot Actuator's readiness health group (`db`, `redis`) and returns `{status, version, components: {database, cache}}` with only `UP`/`DOWN` values; 200 when `UP`, 503 when `DOWN`. Alternative: expose `/actuator/health` publicly - rejected; its format is framework-shaped, may leak details, and lives outside `/api/v1`.
+- Public `GET /api/v1/health` is a small controller that calls the same `database` and `cache` health indicators that make up the Actuator readiness group and returns `{status, version, components: {database, cache}}` with only `UP`/`DOWN` values; 200 when `UP`, 503 when `DOWN`. Alternative: expose `/actuator/health` publicly - rejected; its format is framework-shaped, may leak details, and lives outside `/api/v1`.
+- (Implementation) The indicators are our own, each with a hard deadline (`app.health.check-timeout`, 3 s), and Spring Boot's default `db`/`redis` indicators are disabled: the default DB check validates with no timeout and hangs while the database is unreachable, which would make the endpoint hang instead of answering 503.
 - Actuator (`/actuator/health/liveness`, `/actuator/health/readiness`, later `/actuator/prometheus`-style endpoints) runs on a separate management port (`8081`) that is never published through the reverse proxy. Container health checks use it.
 - Object storage is NOT part of readiness: an object-store blip must not take the API out of rotation, and nothing uses it yet. Recorded because the plan is silent.
 - The worker is a non-web application except for the management port, so its only HTTP surface is internal health.
@@ -47,6 +48,8 @@ Flyway migrations live in `backend/api/src/main/resources/db/migration`; `V1__ba
 ### D8. Web structure
 Vite + React + TS strict, React Router with one route (`/`), TanStack Query hook `useApiHealth` polling every 10 s with retry, a typed `apiClient` (fetch wrapper) whose base URL comes from `VITE_API_BASE_URL`. Tailwind for styling. ESLint + Prettier, `tsc --noEmit` as typecheck.
 
+(Implementation, owner request) To save UI design time the web foundation is taken from vibeX (https://github.com/Amarsingh-24/vibeX-instagram-clone-MVP-, MIT, pinned commit `98da3d7`): its Tailwind/shadcn configuration, theme-token structure, `cn` helper and shadcn primitives, re-themed from neon to an Instagram-like palette (no Instagram logo or wordmark). Tailwind stays on v3 (with `tailwind-merge` 2.x) so vibeX pages can be copied later without a rewrite; React 19, Vite 8 and TypeScript 5.9 are newer than vibeX's. Only files the status page uses are copied now; each feature change copies the vibeX page it needs from the pinned commit and rewires it from Supabase to this API. Licence texts live in `web/THIRD_PARTY_NOTICES.md`. Alternative: plain shadcn scaffold - rejected because vibeX's pages cover every Tier 1 screen.
+
 ### D9. Tests
 - Backend: JUnit 5; integration tests named `*IT` run by Failsafe using Testcontainers (Postgres, Valkey) with a shared singleton-container base class in `common` test-jar. Testcontainers MinIO base is added but unused until media upload.
 - Web: Vitest + Testing Library for the status component (UP, DOWN, network error states via mocked fetch).
@@ -58,6 +61,8 @@ Vite + React + TS strict, React Router with one route (`/`), TanStack Query hook
 - [Windows line endings and shell scripts break containers] -> `.gitattributes` forcing LF for `*.sh`, `mvnw`, Dockerfiles.
 - [Health endpoint hammered by uptime checks hits the DB] -> Actuator DB check is a cheap validation query; acceptable at demo scale.
 - [Snapshot test is annoying when endpoints change] -> One documented update flag; failure message prints the command.
+- [Official MinIO container images are no longer published (Docker Hub and Quay deny pulls)] -> Local compose and Testcontainers use `pgsty/minio`, a community rebuild of the same server pinned by release tag; production uses Cloudflare R2, so only development depends on it.
+- [Default host ports 5432/6379/9000 often taken by other local projects] -> Compose publishes Postgres, Valkey and MinIO on 15432, 16379 and 19000/19001; the `local` profile matches, so nothing needs editing.
 
 ## Open Questions
 

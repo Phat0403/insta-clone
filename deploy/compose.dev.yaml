@@ -1,0 +1,120 @@
+# Local development dependencies.
+#   docker compose -f deploy/compose.dev.yaml up -d                     # postgres, valkey, minio
+#   docker compose -f deploy/compose.dev.yaml --profile app up -d --build  # + api and worker images (E2E)
+# Ports bind to 127.0.0.1 only, on uncommon host ports (15432, 16379, 19000/19001) so they do
+# not clash with other local projects. Image versions match backend/common/src/test/.../ContainerImages.java.
+name: insta-clone
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: insta
+      POSTGRES_USER: insta
+      POSTGRES_PASSWORD: insta
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insta -d insta"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    # Official MinIO images are no longer published; pgsty/minio is a community rebuild (same server, includes mc).
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: insta
+      MINIO_ROOT_PASSWORD: insta-dev-secret
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: creates the development bucket, then exits.
+  minio-init:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - mc alias set local http://minio:9000 insta insta-dev-secret && mc mb --ignore-existing local/insta-media
+    restart: "no"
+
+  api:
+    profiles: ["app"]
+    build:
+      context: ../backend
+      dockerfile: api/Dockerfile
+      args:
+        REVISION: ${REVISION:-dev}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta
+      SPRING_DATA_REDIS_HOST: valkey
+      SPRING_DATA_REDIS_PORT: "6379"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: ../backend
+      dockerfile: worker/Dockerfile
+      args:
+        REVISION: ${REVISION:-dev}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta
+      SERVER_PORT: "8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # The api runs the migrations locally; start the worker after it.
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  valkey-data:
+  minio-data:

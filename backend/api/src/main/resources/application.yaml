@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: api
+  profiles:
+    # Running without a profile means local development; deployed environments set their own.
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    hikari:
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # Off by default: in the cloud the deployment pipeline migrates before rollout.
+    enabled: false
+  data:
+    redis:
+      timeout: 2s
+      connect-timeout: 2s
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+
+server:
+  port: 8080
+
+management:
+  server:
+    # Internal only: never published through the reverse proxy.
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, database, cache
+  health:
+    # Replaced by the time-bounded "database" and "cache" indicators.
+    db:
+      enabled: false
+    redis:
+      enabled: false
+
+springdoc:
+  packages-to-scan: dev.instaclone
+  paths-to-match: /api/v1/**
+
+app:
+  health:
+    check-timeout: 3s
+  web:
+    allowed-origins:
+      - http://localhost:5173
