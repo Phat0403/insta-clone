@@ -1,0 +1,39 @@
+# Tasks
+
+## 1. Tracing and metrics in the backend
+
+- [ ] 1.1 Add the `common` telemetry auto-configuration (OTel bridge, OTLP span exporter, OTLP meter registry, export toggle, sampling from env, parent-based W3C propagation, resource attributes service name/version/environment) and the local `observability` compose profile with `grafana/otel-lgtm`; verify that with the profile running and export enabled, a call to `/api/v1/health` shows a trace and `http.server.requests` metrics in local Grafana.
+- [ ] 1.2 Add JDBC (without bound values) and Valkey observations; verify with an in-memory span exporter IT that a health request produces a server span with route and status plus database and cache child spans, and that no span attribute contains a bound parameter value.
+- [ ] 1.3 Verify incoming context handling with ITs: a valid `traceparent` is continued (same trace id), a malformed one starts a new trace and the request still returns 200, an unsampled incoming flag produces no exported span.
+- [ ] 1.4 Configure percentile histograms for `http.server.requests` only and confirm unmatched paths use one `uri` value; verify with an IT that 100 distinct unknown paths add at most one series per status, and that a test counter `demo.ping` appears in the exported metrics.
+- [ ] 1.5 Add the `X-Trace-Id` response filter and expose the header in CORS; verify ITs for a 200 and a 404 problem+json response carrying the request's trace id, and a CORS response listing `X-Trace-Id` in exposed headers.
+
+## 2. Structured logs
+
+- [ ] 2.1 Switch `cloud` (and `LOG_FORMAT=json` local) logging to single-line JSON with `trace_id`, `span_id`, `service.name`, `service.version`; verify with an output-capture test that a log line inside a request parses as JSON and carries the request's trace id.
+- [ ] 2.2 Ensure credentials never reach logs or spans (no header logging, masked sensitive properties, no request-body logging); verify with a test sending `Authorization: Bearer secret-value` and a `Cookie` that neither value appears in captured logs or exported spans.
+
+## 3. Async propagation contract
+
+- [ ] 3.1 Implement trace context capture (`traceparent` string of the current span) and restore-and-run (child span, error recording, new trace + warning on invalid input) in `common`; verify unit tests: capture inside a span returns a valid `traceparent`, restore on another thread yields the same trace id with the captured span as parent, empty/malformed input runs the work in a new trace and logs a warning.
+- [ ] 3.2 Document the contract (when to capture, column type, parent-child semantics, no baggage) in `docs/observability.md`; verify the documented example compiles as a test snippet.
+
+## 4. Collector and Grafana Cloud
+
+- [ ] 4.1 Add Terraform secrets `<env>-grafana-otlp-endpoint`, `<env>-grafana-instance-id`, `<env>-grafana-otlp-token` (label `runtime-env=true`, accessor for the VM identity only) to the environment module and document creating the Grafana Cloud stack/token; verify `terraform plan` shows only the new secrets and `gcloud secrets versions access` works from the VM after adding values.
+- [ ] 4.2 Write `deploy/otel-collector/config.yaml` (otlp + filelog receivers, memory_limiter, resource, redaction, batch, otlphttp with basicauth, bounded sending queue, health check) and `deploy/compose.prod.otel.yaml`; verify locally with a mock OTLP sink that traces, metrics and parsed JSON logs arrive with `deployment.environment.name` set and an `authorization` attribute removed.
+- [ ] 4.3 Deploy the collector to the demo VM (via the deployment pipeline's overlay discovery, or manually with `docker compose -f compose.prod.otel.yaml up -d` if the pipeline is not yet in place); verify in Grafana Cloud that API traces, `http_server_requests_seconds` metrics and API/Caddy logs from `demo` arrive and that searching logs by a trace id returns that request's lines.
+- [ ] 4.4 Verify resilience: stop the collector on the VM, drive 5 minutes of requests (simple loop or k6 smoke), confirm all succeed and container memory stays below its limit, restart the collector and confirm export resumes; record the result in `docs/observability.md`.
+
+## 5. Documentation
+
+- [ ] 5.1 Complete `docs/observability.md` (architecture diagram, Grafana Cloud setup, Loki derived field for log -> trace, metric naming as seen in Grafana, sampling knob, free-tier limits and how to check usage, swapping the backend by collector config); verify each documented query and command was run once.
+
+## 6. Integration check
+
+- [ ] 6.1 On the deployed demo: open `https://app.<domain>`, take the `X-Trace-Id` of the health request from the browser dev tools, find the trace in Grafana Cloud (server span + DB/cache spans, service version = deployed SHA), jump to its logs, and confirm API and worker JVM metrics are present for the `demo` environment.
+
+## Workflow follow-up
+
+- Archive the change with `openspec archive add-observability-baseline` after review is complete.
+- Verify the archived `openspec/specs/observability/spec.md` has the Purpose and all requirements.

@@ -1,0 +1,59 @@
+# Spec Delta
+
+## Purpose
+
+Lets users like and unlike posts and exposes, with every post, how many users like it and whether the requesting user
+does.
+
+## ADDED Requirements
+
+### Requirement: Like a post
+An authenticated user SHALL be able to like any existing post, including their own. Liking SHALL be idempotent: a user likes a post at most once, and repeating the request SHALL succeed without changing the like count. The response SHALL contain the resulting liked state and like count.
+
+#### Scenario: First like
+- **WHEN** a user who does not like a post sends a like request for it
+- **THEN** the response is 200 with liked state true and the like count increased by one
+
+#### Scenario: Repeated like
+- **WHEN** a user who already likes a post sends a like request for it again
+- **THEN** the response is 200 with liked state true and the like count unchanged
+
+### Requirement: Unlike a post
+An authenticated user SHALL be able to remove their like from a post. Unliking SHALL be idempotent: unliking a post the user does not like SHALL succeed without changing the like count. The response SHALL contain the resulting liked state and like count.
+
+#### Scenario: Unlike
+- **WHEN** a user who likes a post sends an unlike request for it
+- **THEN** the response is 200 with liked state false and the like count decreased by one
+
+#### Scenario: Unlike without like
+- **WHEN** a user who does not like a post sends an unlike request for it
+- **THEN** the response is 200 with liked state false and the like count unchanged
+
+### Requirement: Likes require an existing post and a signed-in user
+Like and unlike requests for a post that does not exist or was deleted SHALL return 404, and requests without a valid access token SHALL return 401; neither SHALL change any like data.
+
+#### Scenario: Like a deleted post
+- **WHEN** a user likes a post that was deleted
+- **THEN** the response is 404
+
+#### Scenario: Anonymous like
+- **WHEN** a like request has no valid access token
+- **THEN** the response is 401 and the like count is unchanged
+
+### Requirement: Like count
+Each post SHALL expose a like count equal to the number of users currently liking it, together with whether the requesting user likes it.
+
+#### Scenario: Count reflects a new like
+- **WHEN** a user likes a post that has 3 likes
+- **THEN** subsequent reads of the post return a like count of 4 and liked state true for that user
+
+#### Scenario: Count reflects an unlike
+- **WHEN** a user who likes a post with 4 likes unlikes it
+- **THEN** subsequent reads of the post return a like count of 3 and liked state false for that user
+
+### Requirement: Concurrent likes are counted exactly
+When many users like or unlike the same post concurrently, the like count SHALL equal the number of users liking the post once all requests have completed.
+
+#### Scenario: Parallel likes
+- **WHEN** 50 different users like the same post with 0 likes at the same time
+- **THEN** after all requests complete the post's like count is 50
