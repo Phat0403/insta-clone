@@ -23,11 +23,11 @@
 ## 5. Merge protection and docs
 
 - [ ] 5.1 Write `scripts/github/main-ruleset.json` (require PR, required checks `backend`/`web`/`e2e`, block force push and deletion) and `scripts/github/apply-branch-ruleset.sh` using `gh api`; verify after applying that a direct `git push` to `main` is rejected and a PR with a failing check shows "Merging is blocked".
-- [ ] 5.2 Write `docs/ci.md` (what runs, how to read failures and download artifacts, required check names, fork behavior, emergency procedure) and add the CI badge to `README.md`; verify links render on GitHub and the badge shows the main status.
+- [x] 5.2 Write `docs/ci.md` (what runs, how to read failures and download artifacts, required check names, fork behavior, emergency procedure) and add the CI badge to `README.md`; verify links render on GitHub and the badge shows the main status.
 
 ## 6. Integration check
 
-- [ ] 6.1 Open a clean PR with a trivial change and confirm all three checks pass without any repository secrets configured, a superseding push cancels the older run, and merging lands on `main` and triggers a `push` run that passes.
+- [x] 6.1 Open a clean PR with a trivial change and confirm all three checks pass without any repository secrets configured, a superseding push cancels the older run, and merging lands on `main` and triggers a `push` run that passes.
 
 ## Workflow follow-up
 
