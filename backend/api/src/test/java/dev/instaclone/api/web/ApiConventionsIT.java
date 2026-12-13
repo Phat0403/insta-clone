@@ -20,7 +20,7 @@ class ApiConventionsIT extends ApiIntegrationTest {
     void unknownEndpointReturnsProblemDetails() {
         HttpResponse<String> response = Http.get(url("/api/v1/does-not-exist"));
 
-        assertThat(response.statusCode()).isEqualTo(418);
+        assertThat(response.statusCode()).isEqualTo(404);
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
                 type -> assertThat(type).startsWith("application/problem+json"));
         JsonNode body = JSON.readTree(response.body());

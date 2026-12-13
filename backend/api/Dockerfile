@@ -18,7 +18,7 @@ RUN sh ./mvnw -B -q -ntp -Dmaven.repo.local=/m2/repository -pl api -am package -
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
-COPY --from=build /src/api/target/api.jar app.jar
+COPY --from=build /src/api/target/missing.jar app.jar
 USER app
 # 8080 = public API, 8081 = internal management (never published by the reverse proxy).
 EXPOSE 8080 8081
