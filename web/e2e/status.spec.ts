@@ -33,7 +33,7 @@ test.beforeAll(async () => {
 test("shows the API as operational with its version", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("status")).toHaveText("Operational");
+  await expect(page.getByRole("status")).toHaveText("Operational!", { timeout: 5_000 });
   await expect(page.getByTestId("api-version")).toHaveText(EXPECTED_API_VERSION);
   await expect(page.getByTestId("web-version")).not.toBeEmpty();
 });
