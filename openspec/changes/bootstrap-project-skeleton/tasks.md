@@ -38,7 +38,7 @@
 
 ## 7. Integration check
 
-- [ ] 7.1 From a clean clone run `./mvnw verify`, `npm ci && npm run lint && npm run typecheck && npm test && npm run build`, and the Playwright suite against the compose `app` profile; verify everything passes and the browser shows the API operational with versions.
+- [x] 7.1 From a clean clone run `./mvnw verify`, `npm ci && npm run lint && npm run typecheck && npm test && npm run build`, and the Playwright suite against the compose `app` profile; verify everything passes and the browser shows the API operational with versions.
 
 ## Workflow follow-up
 
