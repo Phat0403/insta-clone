@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # docker/build-push-action would otherwise upload a build-record artifact kept for 90 days.
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   # A newer push to a pull request makes the older run pointless; runs on main are never
