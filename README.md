@@ -1,5 +1,7 @@
 # insta-clone
 
+[![CI](https://github.com/Phat0403/insta-clone/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Phat0403/insta-clone/actions/workflows/ci.yml)
+
 An Instagram-style photo sharing app built as a full-stack portfolio project: Java 25 / Spring Boot
 backend, React web app, PostgreSQL, Valkey and S3-compatible storage. Planning lives in
 [`openspec/`](openspec/) (one change per feature) and work is tracked in GitHub issues.
@@ -76,6 +78,8 @@ End-to-end tests run the browser against the API image from the compose `app` pr
 docker compose -f deploy/compose.dev.yaml --profile app up -d --build
 cd web && npx playwright install chromium && npm run e2e
 ```
+
+Every pull request runs the same checks in GitHub Actions; see [`docs/ci.md`](docs/ci.md).
 
 ## Changing the API contract
 

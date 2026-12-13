@@ -2,10 +2,18 @@
 # Build context: backend/. CI passes --build-arg REVISION=<short sha>.
 FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /src
+ENV MAVEN_USER_HOME=/m2/wrapper
+# Dependency layer: only build files, so Maven and all dependencies stay cached until a pom changes.
+COPY .mvn .mvn
+COPY mvnw pom.xml ./
+COPY common/pom.xml common/
+COPY api/pom.xml api/
+COPY worker/pom.xml worker/
+COPY datagen/pom.xml datagen/
+RUN sh ./mvnw -B -q -ntp -Dmaven.repo.local=/m2/repository -pl api -am package -DskipTests -Dspring-boot.repackage.skip=true
 COPY . .
 ARG REVISION=dev
-RUN --mount=type=cache,target=/root/.m2 \
-    sh ./mvnw -B -q -pl api -am package -DskipTests -Drevision.sha=${REVISION}
+RUN sh ./mvnw -B -q -ntp -Dmaven.repo.local=/m2/repository -pl api -am package -DskipTests -Drevision.sha=${REVISION}
 
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S app && adduser -S app -G app

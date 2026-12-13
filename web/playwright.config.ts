@@ -15,12 +15,16 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5173",
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // CI tests the production build; port 5173 is the origin the API allows by default (CORS).
   webServer: {
-    command: "npm run dev",
+    command: process.env.CI
+      ? "npm run build && npm run preview -- --port 5173 --strictPort"
+      : "npm run dev",
     url: "http://localhost:5173",
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 120_000,
   },
 });

@@ -1,0 +1,198 @@
+# Verifies every pull request to main and every push to main. Needs no secrets.
+# Job ids (backend, web, e2e) are the required status checks: renaming one means updating
+# scripts/github/main-ruleset.json. See docs/ci.md.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # docker/build-push-action would otherwise upload a build-record artifact kept for 90 days.
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # A newer push to a pull request makes the older run pointless; runs on main are never
+  # cancelled because deployment depends on them.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Short commit id
+        run: |
+          sha='${{ github.event.pull_request.head.sha || github.sha }}'
+          echo "SHORT_SHA=${sha::7}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Build and test (unit + Testcontainers integration tests, OpenAPI snapshot)
+        working-directory: backend
+        run: ./mvnw -B -ntp verify -Drevision.sha="$SHORT_SHA"
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: "backend/**/target/*-reports/TEST-*.xml"
+          annotate_only: true
+          detailed_summary: true
+          require_tests: true
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-reports
+          path: backend/**/target/*-reports/
+          retention-days: 7
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build api image (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/api/Dockerfile
+          push: false
+          build-args: REVISION=${{ env.SHORT_SHA }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build worker image (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/worker/Dockerfile
+          push: false
+          build-args: REVISION=${{ env.SHORT_SHA }}
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Short commit id
+        run: |
+          sha='${{ github.event.pull_request.head.sha || github.sha }}'
+          echo "SHORT_SHA=${sha::7}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+
+      - name: API types match the OpenAPI snapshot
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts \
+            || { echo "::error::web/src/api/schema.d.ts is stale: run 'npm run gen:api' in web/ and commit it"; exit 1; }
+
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_APP_VERSION: ${{ env.SHORT_SHA }}
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE: docker compose -f deploy/compose.dev.yaml --profile app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Short commit id
+        run: |
+          sha='${{ github.event.pull_request.head.sha || github.sha }}'
+          echo "SHORT_SHA=${sha::7}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Built with the same layer cache as the backend job, then loaded for compose.
+      - name: Build api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/api/Dockerfile
+          load: true
+          tags: insta-clone-api:local
+          build-args: REVISION=${{ env.SHORT_SHA }}
+          cache-from: type=gha,scope=api
+
+      - name: Build worker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/worker/Dockerfile
+          load: true
+          tags: insta-clone-worker:local
+          build-args: REVISION=${{ env.SHORT_SHA }}
+          cache-from: type=gha,scope=worker
+
+      - name: Start api, worker and their dependencies
+        run: $COMPOSE up -d --no-build --wait --wait-timeout 180 api worker
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies and Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Playwright (production build served by vite preview)
+        working-directory: web
+        run: npx playwright test
+        env:
+          E2E_API_VERSION: ${{ env.SHORT_SHA }}
+          VITE_APP_VERSION: ${{ env.SHORT_SHA }}
+
+      - name: Collect container logs
+        if: failure()
+        run: $COMPOSE logs --no-color --timestamps > compose-logs.txt
+
+      - name: Upload Playwright report, traces and container logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts
+          path: |
+            web/playwright-report/
+            web/test-results/
+            compose-logs.txt
+          retention-days: 7
