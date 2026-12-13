@@ -68,6 +68,7 @@ services:
 
   api:
     profiles: ["app"]
+    image: insta-clone-api:local
     build:
       context: ../backend
       dockerfile: api/Dockerfile
@@ -93,6 +94,7 @@ services:
 
   worker:
     profiles: ["app"]
+    image: insta-clone-worker:local
     build:
       context: ../backend
       dockerfile: worker/Dockerfile
