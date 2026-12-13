@@ -10,9 +10,9 @@ The three jobs run in parallel. Their ids are the required status checks.
 
 | Check | What it runs | Typical time |
 |---|---|---|
-| `backend` | `./mvnw verify` (unit tests, then integration tests against real Postgres, Valkey and MinIO containers, including the OpenAPI snapshot test), then builds the `api` and `worker` images without pushing them | 6–10 min |
-| `web` | `npm ci`, checks `src/api/schema.d.ts` matches `docs/api/openapi.json`, lint, format check, typecheck, unit tests, production build | 2–3 min |
-| `e2e` | Builds the images, starts api + worker + dependencies with the compose `app` profile, serves the production web build with `vite preview` and runs Playwright (Chromium) | 6–10 min |
+| `backend` | `./mvnw verify` (unit tests, then integration tests against real Postgres, Valkey and MinIO containers, including the OpenAPI snapshot test), then builds the `api` and `worker` images without pushing them | ~3.5 min |
+| `web` | `npm ci`, checks `src/api/schema.d.ts` matches `docs/api/openapi.json`, lint, format check, typecheck, unit tests, production build | < 1 min |
+| `e2e` | Builds the images, starts api + worker + dependencies with the compose `app` profile, serves the production web build with `vite preview` and runs Playwright (Chromium) | ~3 min |
 
 What makes a check fail:
 
@@ -64,5 +64,6 @@ Rulesets → main → Enforcement: Disabled), merge the fix, then set it back to
 ## Minutes
 
 Public repositories get unlimited GitHub-hosted runner minutes. Private repositories on the Free
-plan get 2,000 minutes per month, and a full run uses about 15–25 runner minutes across the three
-jobs.
+plan get 2,000 minutes per month. A full run is billed about 9 minutes (each job is rounded up to
+a whole minute), so roughly 200 runs fit in a month. Maven, npm and Docker layer caches keep it
+there; a change to a `pom.xml` or `package-lock.json` makes the next run slower once.
