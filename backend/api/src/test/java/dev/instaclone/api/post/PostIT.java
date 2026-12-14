@@ -211,13 +211,15 @@ class PostIT extends ApiIntegrationTest {
             create(bob, List.of(uploadAndConfirm(bob)), "b" + i);
         }
         List<PostHydrator.PostRow> rows = jdbc.query(
-                "select id, author_id, caption, created_at from posts where author_id in (?, ?) order by id desc",
+                "select " + PostHydrator.COLUMNS + " from posts where author_id in (?, ?) order by id desc",
                 (rs, i) -> PostHydrator.row(rs), Long.parseLong(ana.id()), Long.parseLong(bob.id()));
+        long viewer = Long.parseLong(bob.id());
 
-        long one = statements(() -> hydrator.hydrate(rows.subList(0, 1)));
-        long twenty = statements(() -> assertThat(hydrator.hydrate(rows)).hasSize(20));
+        long one = statements(() -> hydrator.hydrate(rows.subList(0, 1), viewer));
+        long twenty = statements(() -> assertThat(hydrator.hydrate(rows, viewer)).hasSize(20));
 
-        assertThat(twenty).isEqualTo(one).isEqualTo(2);
+        // Authors, media, and the viewer's likes.
+        assertThat(twenty).isEqualTo(one).isEqualTo(3);
     }
 
     private long statements(Runnable work) {

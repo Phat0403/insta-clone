@@ -39,7 +39,8 @@ test("follow a user, see yourself in their followers, unfollow", async ({ page, 
 
   await followers.click();
   await expect(page).toHaveURL(new RegExp(`/${ana}/followers$`));
-  await expect(page.getByRole("link", { name: bob })).toBeVisible();
+  // Scoped to the page content: the top nav also links to the signed-in user (bob).
+  await expect(page.getByRole("main").getByRole("link", { name: bob })).toBeVisible();
 
   await page.goto(`/${ana}`);
   await page.getByRole("button", { name: "Following" }).click();

@@ -55,8 +55,8 @@ public class PostController {
     @ApiResponse(responseCode = "200", description = "The post")
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     @ApiResponse(responseCode = "404", description = "No such post", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
-    public PostView get(@PathVariable String postId) {
-        return posts.get(parsePostId(postId));
+    public PostView get(@AuthenticationPrincipal Jwt jwt, @PathVariable String postId) {
+        return posts.get(CurrentUser.id(jwt), parsePostId(postId));
     }
 
     @DeleteMapping("/posts/{postId}")
@@ -85,7 +85,8 @@ public class PostController {
                 .toList(), page.nextCursor());
     }
 
-    private static long parsePostId(String id) {
+    /** A post id from the path; anything that is not a number cannot be a post, so 404. */
+    public static long parsePostId(String id) {
         try {
             return Long.parseLong(id);
         } catch (NumberFormatException e) {

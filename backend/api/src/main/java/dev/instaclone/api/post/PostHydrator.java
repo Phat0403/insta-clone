@@ -6,19 +6,23 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
  * Turns post rows into full {@link PostView}s for any number of posts with a constant number of
- * queries (authors in one, media in one), so the single post page, the grid and later the feed
- * share one representation without N+1. Later changes add their own batch loads here
- * (liked-by-me, counts).
+ * queries (authors, media, the viewer's likes: one each), so the single post page and later the
+ * feed share one representation without N+1. Counters come from the post row itself.
  */
 @Component
 public class PostHydrator {
+
+    /** The columns {@link #row} maps; every post query selects them. */
+    public static final String COLUMNS = "id, author_id, caption, created_at, like_count";
 
     private final JdbcClient jdbc;
     private final MediaProperties media;
@@ -28,16 +32,27 @@ public class PostHydrator {
         this.media = media;
     }
 
-    public List<PostView> hydrate(List<PostRow> posts) {
+    public List<PostView> hydrate(List<PostRow> posts, long viewerId) {
         if (posts.isEmpty()) {
             return List.of();
         }
+        List<Long> postIds = posts.stream().map(PostRow::id).toList();
         Map<Long, PostView.Author> authors = authors(posts.stream().map(PostRow::authorId).distinct().toList());
-        Map<Long, List<PostView.MediaRef>> mediaByPost = media(posts.stream().map(PostRow::id).toList());
+        Map<Long, List<PostView.MediaRef>> mediaByPost = media(postIds);
+        Set<Long> liked = likedBy(viewerId, postIds);
         return posts.stream()
                 .map(post -> new PostView(Long.toString(post.id()), authors.get(post.authorId()), post.caption(),
-                        mediaByPost.getOrDefault(post.id(), List.of()), post.createdAt()))
+                        mediaByPost.getOrDefault(post.id(), List.of()), post.createdAt(), post.likeCount(),
+                        liked.contains(post.id())))
                 .toList();
+    }
+
+    private Set<Long> likedBy(long viewerId, List<Long> postIds) {
+        return new HashSet<>(jdbc.sql("SELECT post_id FROM post_likes WHERE user_id = :viewer AND post_id IN (:ids)")
+                .param("viewer", viewerId)
+                .param("ids", postIds)
+                .query(Long.class)
+                .list());
     }
 
     private Map<Long, PostView.Author> authors(List<Long> ids) {
@@ -69,12 +84,12 @@ public class PostHydrator {
         return result;
     }
 
-    /** Maps the columns every post query selects: {@code id, author_id, caption, created_at}. */
+    /** Maps {@link #COLUMNS}. */
     public static PostRow row(ResultSet rs) throws SQLException {
         return new PostRow(rs.getLong("id"), rs.getLong("author_id"), rs.getString("caption"),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(), rs.getLong("like_count"));
     }
 
-    public record PostRow(long id, long authorId, String caption, Instant createdAt) {
+    public record PostRow(long id, long authorId, String caption, Instant createdAt, long likeCount) {
     }
 }
