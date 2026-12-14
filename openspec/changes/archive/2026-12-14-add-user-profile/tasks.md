@@ -19,7 +19,7 @@
 - [x] 4.1 Regenerate API types and add `useProfile(username)` and `useUpdateProfile()` hooks with cache update/invalidation; verify with a Vitest test that a successful update refreshes the cached profile.
 - [x] 4.2 Build the profile page at `/:username` (display-name fallback, pre-line bio, three counts, "Edit profile" only on own profile, "user not found" state) and add the nav link to the own profile; verify with Testing Library tests for own vs other profile, not-found state, and a bio containing HTML rendered literally.
 - [x] 4.3 Build `/accounts/edit` (prefilled form, code-point counters, API field errors kept with input, navigate to profile on save); verify with Testing Library tests for successful save and a bio-too-long error.
-- [ ] 4.4 Add the Playwright E2E: user A signs up, edits display name and bio, sees them on `/a`; user B (created via API) opens `/A` in mixed case and sees the same values without an edit button; verify it passes locally and in CI.
+- [x] 4.4 Add the Playwright E2E: user A signs up, edits display name and bio, sees them on `/a`; user B (created via API) opens `/A` in mixed case and sees the same values without an edit button; verify it passes locally and in CI.
 
 ## 5. Integration check
 
