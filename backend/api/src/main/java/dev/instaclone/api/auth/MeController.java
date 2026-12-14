@@ -32,8 +32,7 @@ public class MeController {
     @ApiResponse(responseCode = "401", description = "Missing, expired or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
         User user = users.findById(CurrentUser.id(jwt)).orElseThrow(CurrentUser::gone);
-        Long avatar = user.getAvatarMediaId();
         return new MeResponse(Long.toString(user.getId()), user.getUsername(), user.getEmail(),
-                avatar == null ? null : media.publicUrl(avatar));
+                media.publicUrlOrNull(user.getAvatarObjectKey()));
     }
 }

@@ -63,6 +63,16 @@ Spring Boot non-web application (`spring.main.web-application-type=none`) packag
 ### D8. Verify mode
 SQL aggregates compare each stored counter against `count(*)` of the underlying rows and check graph invariants (no self-follow, likes/comments after post, timestamps <= anchor). Prints mismatches (first 20 per check) and exits non-zero on any.
 
+### D9. Implementation notes
+- **Shared pool objects needed schema and API changes.** `media.object_key` was unique and public URLs were built from the media id. Now URLs are built from `object_key` everywhere (posts, grid, avatars via a Hibernate `@Formula`, search, `/me`), pool images live under `originals/pool/` (already public), V9 keeps uniqueness only outside the pool (partial unique index), and media cleanup never deletes a pool object (only its row). `MediaKeys` moved to `common`.
+- Pool keys are `originals/pool/<first 128 bits of SHA-256>.jpg` (the full hash does not fit `varchar(64)`). The 30 photos are CC0 from StockSnap via Openverse, downscaled to at most 1080 px, metadata stripped (`backend/datagen/image-pool/LICENSES.md`).
+- **Usernames are realistic** (`first.last<index>`, e.g. `nora.ivanova1497`) instead of `syn_<index>`: with one shared prefix every 2-character search matched all 100,000 users (about 130 ms end to end), which made the search re-check meaningless. Synthetic users are recognised by the `@synthetic.invalid` email domain, which is what safeguard 3 checks.
+- The Argon2id hash uses a seeded salt and is encoded in the PHC format Spring Security reads, so it stays reproducible; a unit test verifies it with the api's encoder settings.
+- Migrations are packaged under `datagen/migration` and the config is `datagen.yaml`, and the CLI is wired with `@Import` instead of component scanning: the api's integration test (`SyntheticDataLoginIT`) uses this module and must not see migrations twice, a second `application.yaml`, or the CLI runner.
+- If the users table exists, the real-user check runs before migrating, so migrations are never applied to a database holding real users.
+- Likers, media and follow timestamps are drawn while writing (from their own streams, in row order); everything else is built in memory first so counters go into the COPY rows.
+- Small datasets only pin follow-count buckets that fit (`bucket <= (users - 1) / 2`), with up to 110 users per bucket.
+
 ## Risks / Trade-offs
 
 - [Load misses 30 min with indexes in place] -> measure early on the small/medium sizes; `--fast-indexes` fallback (D6).

@@ -52,6 +52,10 @@ public class User implements Persistable<Long> {
     @Column(name = "avatar_media_id", insertable = false, updatable = false)
     private Long avatarMediaId;
 
+    /** Storage key of the avatar image, for its public URL. */
+    @org.hibernate.annotations.Formula("(SELECT m.object_key FROM media m WHERE m.id = avatar_media_id)")
+    private String avatarObjectKey;
+
     @Transient
     private boolean isNew;
 
@@ -114,6 +118,10 @@ public class User implements Persistable<Long> {
 
     public int getFollowingCount() {
         return followingCount;
+    }
+
+    public String getAvatarObjectKey() {
+        return avatarObjectKey;
     }
 
     public Long getAvatarMediaId() {

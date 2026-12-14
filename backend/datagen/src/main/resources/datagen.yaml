@@ -1,0 +1,30 @@
+# Defaults target the local compose stack, database insta_synthetic (create it first, see
+# docs/benchmarks/dataset.md). Never point this at the live demo: the safeguards refuse anyway.
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+  datasource:
+    url: jdbc:postgresql://localhost:15432/insta_synthetic
+    username: insta
+    password: insta
+
+app:
+  storage:
+    endpoint: http://localhost:19000
+    public-endpoint: http://localhost:19000
+    region: us-east-1
+    bucket: insta-media
+    access-key: insta
+    secret-key: insta-dev-secret
+    path-style: true
+
+datagen:
+  # APP_ENV=production makes every command refuse.
+  environment: ${APP_ENV:}
+  # Hosts that are never a valid target; add the Cloud SQL host when the cloud database exists.
+  forbidden-hosts: []
+
+logging:
+  level:
+    root: WARN

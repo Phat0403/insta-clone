@@ -28,8 +28,7 @@ public class ProfileService {
     }
 
     public ProfileResponse toResponse(User user, boolean followedByMe) {
-        Long avatar = user.getAvatarMediaId();
-        return ProfileResponse.of(user, followedByMe, avatar == null ? null : media.publicUrl(avatar));
+        return ProfileResponse.of(user, followedByMe, media.publicUrlOrNull(user.getAvatarObjectKey()));
     }
 
     @Transactional(readOnly = true)

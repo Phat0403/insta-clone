@@ -33,3 +33,6 @@ web/blob-report/
 *.tfvars
 !*.tfvars.example
 crash.log
+
+# Synthetic dataset manifests (datagen)
+.datagen/

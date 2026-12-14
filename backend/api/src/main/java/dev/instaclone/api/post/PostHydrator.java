@@ -61,12 +61,16 @@ public class PostHydrator {
 
     private Map<Long, List<PostView.MediaRef>> media(List<Long> postIds) {
         Map<Long, List<PostView.MediaRef>> result = new HashMap<>();
-        jdbc.sql("SELECT post_id, media_id FROM post_media WHERE post_id IN (:ids) ORDER BY post_id, position")
+        jdbc.sql("""
+                SELECT pm.post_id, pm.media_id, m.object_key
+                FROM post_media pm JOIN media m ON m.id = pm.media_id
+                WHERE pm.post_id IN (:ids)
+                ORDER BY pm.post_id, pm.position""")
                 .param("ids", postIds)
                 .query((rs, i) -> {
                     long mediaId = rs.getLong("media_id");
                     result.computeIfAbsent(rs.getLong("post_id"), id -> new ArrayList<>())
-                            .add(new PostView.MediaRef(Long.toString(mediaId), media.publicUrl(mediaId)));
+                            .add(new PostView.MediaRef(Long.toString(mediaId), media.publicUrl(rs.getString("object_key"))));
                     return mediaId;
                 })
                 .list();
