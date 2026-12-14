@@ -29,10 +29,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Base for API integration tests: real HTTP ports, shared Postgres + Valkey containers. Auth rate
- * limits are raised so tests can sign up freely; {@code RateLimitIT} checks the real limits.
+ * limits are raised so tests can sign up freely; {@code RateLimitIT} checks the real limits. No
+ * worker runs here, so like counts are updated synchronously; {@code LikeBufferIT} covers the
+ * buffered path.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "management.server.port=0",
+        "app.likes.buffered=false",
         "app.rate-limit.rules.signup-ip.limit=100000",
         "app.rate-limit.rules.login-ip.limit=100000",
         "app.rate-limit.rules.login-id-fail.limit=100000"})

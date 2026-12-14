@@ -57,6 +57,12 @@ app:
     retry-base: 2s
     retry-cap: 10m
     retention: 7d
+  likes:
+    # Buffered like-count changes are applied this often (displayed counts converge within 10 s).
+    flush-interval: 5s
+    # Recently liked posts are recounted from post_likes this often; every post once after start.
+    reconcile-interval: 10m
+    startup-reconcile-delay: 30s
   feed:
     # Followers per Valkey round trip during fan-out.
     fanout-batch-size: 1000

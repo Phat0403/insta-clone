@@ -41,6 +41,14 @@
 - Counts are read from `posts.like_count` exactly as in Tier 1 (single source for API and feed hydration). Adding pending deltas at read time was rejected: it doubles read work and races with the swap, for a staleness we already accept.
 - Web keeps its optimistic like toggle (count +/- 1 locally, reconciled by the next fetch), so the liker never sees the delay.
 
+## Implementation notes
+
+- D2: `DEL likes:flushing` runs inside the flush transaction that holds the advisory lock (transaction-scoped), before the commit. Deleting after the commit would release the lock first and let a second worker apply the same deltas; with this order a failed commit loses the deltas instead, which incremental reconciliation repairs (the posts are in `likes:touched`). Deltas never take a count below 0 (`GREATEST(..., 0)`), so a double apply cannot make the flush fail on the check constraint.
+- D1: the like response's count is `like_count + pending delta + this request's change`, read in the like transaction, because the web writes the response's count into its cache; without it the liker's count would jump back until the flush. The synchronous fallback runs in its own transaction (`REQUIRES_NEW`): in an after-commit callback the committed transaction's connection is still bound.
+- D3: the epoch is created with `SET NX` and a missing epoch is the loss signal (first run included); the flush that sees it drops what is left of the buffer and then recounts every post, so the counts end at the source of truth. Startup full reconciliation runs 30 s after the worker is ready (`app.likes.startup-reconcile-delay`).
+- Spec: `Concurrent likes are counted exactly` is also MODIFIED (its "Parallel likes" count holds within 10 s, not as soon as the requests complete).
+- Api integration tests run with `app.likes.buffered=false` (no worker there); `LikeBufferIT` covers the buffered path.
+
 ## Risks / Trade-offs
 
 - [Count visibly lags for other viewers up to 10 s] -> Accepted product trade-off, stated in the spec; optimistic UI hides it for the liker.

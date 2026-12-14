@@ -21,7 +21,9 @@ Post photos are processed in the background (type check, metadata stripping, Web
 blurhash) before others see them: [`docs/architecture/media.md`](docs/architecture/media.md).
 The home feed reads precomputed per-user timelines from Valkey (fan-out on write), rebuilt from
 Postgres when missing; posts by accounts with 10,000+ followers are merged in at read time
-instead of fanned out: [`docs/architecture/feed.md`](docs/architecture/feed.md).
+instead of fanned out: [`docs/architecture/feed.md`](docs/architecture/feed.md). Like counts
+are buffered in Valkey and applied every 5 seconds:
+[`docs/architecture/counters.md`](docs/architecture/counters.md#like-counts-buffered).
 
 ## Prerequisites
 
