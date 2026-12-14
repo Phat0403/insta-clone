@@ -1,0 +1,11 @@
+# Activated together with `local` by the compose app profile used for end-to-end tests, which
+# sign up and log in many times from one address.
+app:
+  rate-limit:
+    rules:
+      login-ip:
+        limit: 1000
+      login-id-fail:
+        limit: 1000
+      signup-ip:
+        limit: 1000

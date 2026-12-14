@@ -9,6 +9,9 @@ spring:
   datasource:
     hikari:
       connection-timeout: 5000
+  # The api module owns and applies migrations; the worker never migrates.
+  flyway:
+    enabled: false
   web:
     resources:
       add-mappings: false

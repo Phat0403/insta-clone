@@ -30,6 +30,9 @@ spring:
 
 server:
   port: 8080
+  # Client IP from X-Forwarded-For, trusted only when the request comes from a private-network
+  # proxy (Caddy on the Docker network); the API port itself is never public.
+  forward-headers-strategy: native
 
 management:
   server:
@@ -58,6 +61,27 @@ springdoc:
   paths-to-match: /api/v1/**
 
 app:
+  auth:
+    # Required in deployed environments: at least 32 random bytes.
+    jwt-secret: ${AUTH_JWT_SECRET:}
+    issuer: insta-clone
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    argon2:
+      memory-kib: 19456
+      iterations: 2
+      parallelism: 1
+  rate-limit:
+    rules:
+      login-ip:
+        limit: 10
+        window: 60s
+      login-id-fail:
+        limit: 5
+        window: 15m
+      signup-ip:
+        limit: 5
+        window: 1h
   health:
     check-timeout: 3s
   web:

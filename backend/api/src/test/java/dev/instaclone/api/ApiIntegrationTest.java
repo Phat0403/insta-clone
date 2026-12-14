@@ -1,17 +1,38 @@
 package dev.instaclone.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.instaclone.common.test.Http;
 import dev.instaclone.common.test.SharedPostgres;
 import dev.instaclone.common.test.SharedValkey;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Base for API integration tests: real HTTP ports, shared Postgres + Valkey containers. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "management.server.port=0")
+/**
+ * Base for API integration tests: real HTTP ports, shared Postgres + Valkey containers. Auth rate
+ * limits are raised so tests can sign up freely; {@code RateLimitIT} checks the real limits.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "management.server.port=0",
+        "app.rate-limit.rules.signup-ip.limit=100000",
+        "app.rate-limit.rules.login-ip.limit=100000",
+        "app.rate-limit.rules.login-id-fail.limit=100000"})
 @ImportTestcontainers({SharedPostgres.class, SharedValkey.class})
 public abstract class ApiIntegrationTest {
+
+    protected static final JsonMapper JSON = JsonMapper.builder().build();
+    protected static final String PASSWORD = "correct horse battery";
 
     @LocalServerPort
     protected int port;
@@ -25,5 +46,75 @@ public abstract class ApiIntegrationTest {
 
     protected String managementUrl(String path) {
         return "http://localhost:" + managementPort + path;
+    }
+
+    /** GET with optional header name/value pairs. */
+    protected HttpResponse<String> get(String path, String... headers) {
+        return Http.send(request(path, headers).GET().build());
+    }
+
+    /** POST a JSON body ({@code null} for none) with optional header name/value pairs. */
+    protected HttpResponse<String> post(String path, Object body, String... headers) {
+        HttpRequest.BodyPublisher publisher = body == null
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body));
+        return Http.send(request(path, headers).header("Content-Type", "application/json").POST(publisher).build());
+    }
+
+    protected HttpResponse<String> getAuthenticated(String path, String accessToken) {
+        return get(path, "Authorization", "Bearer " + accessToken);
+    }
+
+    /** Signs up a fresh account with a unique username and email. */
+    protected TestAccount signup() {
+        String username = uniqueUsername();
+        String email = username + "@example.com";
+        HttpResponse<String> response = post("/api/v1/auth/signup",
+                Map.of("username", username, "email", email, "password", PASSWORD));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        JsonNode body = json(response);
+        return new TestAccount(body.get("user").get("id").asString(), username, email,
+                body.get("accessToken").asString(), refreshCookie(response));
+    }
+
+    protected static String uniqueUsername() {
+        return "u" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong()).substring(0, 12);
+    }
+
+    protected static JsonNode json(HttpResponse<String> response) {
+        return JSON.readTree(response.body());
+    }
+
+    /** The full Set-Cookie header for the refresh cookie, or null. */
+    protected static String refreshSetCookie(HttpResponse<String> response) {
+        return response.headers().allValues("Set-Cookie").stream()
+                .filter(cookie -> cookie.startsWith("refresh_token="))
+                .findFirst()
+                .orElse(null);
+    }
+
+    protected static String refreshCookie(HttpResponse<String> response) {
+        String setCookie = refreshSetCookie(response);
+        return setCookie == null ? null : setCookie.substring("refresh_token=".length(), setCookie.indexOf(';'));
+    }
+
+    protected static void assertProblem(HttpResponse<String> response, int status, String type) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(contentType -> assertThat(contentType).startsWith("application/problem+json"));
+        if (type != null) {
+            assertThat(json(response).get("type").asString()).isEqualTo(type);
+        }
+    }
+
+    private HttpRequest.Builder request(String path, String... headers) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url(path))).timeout(Duration.ofSeconds(30));
+        for (int i = 0; i < headers.length; i += 2) {
+            builder.header(headers[i], headers[i + 1]);
+        }
+        return builder;
+    }
+
+    protected record TestAccount(String id, String username, String email, String accessToken, String refreshToken) {
     }
 }

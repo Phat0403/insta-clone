@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { StatusPage } from "@/features/status/StatusPage";
+import { BrowserRouter } from "react-router-dom";
+import { AuthProvider } from "@/auth/AuthContext";
+import { AppRoutes } from "./AppRoutes";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,9 +15,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<StatusPage />} />
-        </Routes>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

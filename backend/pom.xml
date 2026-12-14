@@ -29,6 +29,8 @@
         <!-- Build version reported by /api/v1/health; CI passes -Drevision.sha=<short sha>. -->
         <revision.sha>dev</revision.sha>
         <springdoc.version>3.3.0</springdoc.version>
+        <tsid-creator.version>5.2.6</tsid-creator.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
     </properties>
 
     <dependencyManagement>
@@ -44,6 +46,16 @@
                 <version>${project.version}</version>
                 <type>test-jar</type>
                 <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.github.f4b6a3</groupId>
+                <artifactId>tsid-creator</artifactId>
+                <version>${tsid-creator.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bouncycastle.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>
