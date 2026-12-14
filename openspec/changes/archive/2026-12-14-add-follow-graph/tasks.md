@@ -21,7 +21,7 @@
 
 - [x] 4.1 Regenerate API types and build `FollowButton` with optimistic update and rollback; verify with Vitest/Testing Library tests for Follow -> Following with count +1 and rollback plus error message on a failed request, and no button on the own profile.
 - [x] 4.2 Build `/:username/followers` and `/:username/following` pages with infinite scroll and per-row follow toggles, and link the profile counts to them; verify with Testing Library tests that a second page loads when the sentinel becomes visible and rows link to profiles.
-- [ ] 4.3 Add the Playwright E2E: users A and B exist (created via API); B opens A's profile, clicks Follow, sees the count go up, opens A's followers page and sees B, then unfollows and the count returns; verify it passes locally and in CI.
+- [x] 4.3 Add the Playwright E2E: users A and B exist (created via API); B opens A's profile, clicks Follow, sees the count go up, opens A's followers page and sees B, then unfollows and the count returns; verify it passes locally and in CI.
 
 ## 5. Integration check
 
