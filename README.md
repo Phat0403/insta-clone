@@ -15,7 +15,8 @@ photos at `/create`, view, like and comment on them at `/p/<id>`, browse the gri
 module layout and conventions and [`docs/architecture/auth.md`](docs/architecture/auth.md) for
 how sessions work. A synthetic dataset (100,000 users, 20 million follows, 1 million posts with
 real CC0 photos) can be generated for performance work: see
-[`docs/benchmarks/dataset.md`](docs/benchmarks/dataset.md).
+[`docs/benchmarks/dataset.md`](docs/benchmarks/dataset.md). Background work runs through a
+transactional job queue in Postgres: [`docs/architecture/job-queue.md`](docs/architecture/job-queue.md).
 
 ## Prerequisites
 

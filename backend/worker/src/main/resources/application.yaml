@@ -24,7 +24,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info
+        # jobs: dead-job list and requeue for operators; metrics: queue gauges. This port is never routed publicly.
+        include: health, info, jobs, metrics
+  tracing:
+    sampling:
+      # Spans are created and propagated; exporting them arrives with the observability change.
+      probability: 1.0
   endpoint:
     health:
       probes:
@@ -39,3 +44,12 @@ management:
 app:
   health:
     check-timeout: 3s
+  jobs:
+    enabled: true
+    batch-size: 10
+    poll-interval: 500ms
+    concurrency: 16
+    shutdown-grace: 30s
+    retry-base: 2s
+    retry-cap: 10m
+    retention: 7d

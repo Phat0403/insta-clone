@@ -64,6 +64,14 @@ On execution, extract the stored context and start a CONSUMER span `job <type>` 
 - Spring Boot Actuator custom endpoint `jobs` on the worker's management port, bound to localhost and not routed by Caddy: list dead jobs, requeue by id, requeue all dead of a type (sets `PENDING`, `attempts=0`, `run_at=now()`). Accessed through SSH tunnel; documented in `docs/runbooks/job-queue.md`.
 - Retention: daily job deletes `SUCCEEDED` older than 7 days in batches of 10k.
 
+### D10. Implementation notes
+- Observability (change 5) is deferred with the infrastructure, so this change adds the Micrometer Tracing OpenTelemetry bridge (no exporter, sampling 1.0) and the trace capture/restore helper (`common/jobs/TraceContexts`, which was task 3.1 of `add-observability-baseline`). Spans exist and propagate; export, collector and the Grafana panels (moved to that change's task 4.5) come later.
+- `JobQueue` carries `@Transactional(propagation = MANDATORY)` on the class: on a single method, the other overload calling it bypassed the proxy and enqueued without a transaction (caught by the no-transaction test).
+- The lease length is stored per job (`lease_seconds`, from `Options.lease` at enqueue) so one claim statement can lease mixed types; the sweeper reschedules after the base delay without jitter.
+- Handlers run in a transaction with the completion by default (`JobHandler.transactional()`); a lost lease rolls their writes back. Non-transactional handlers (slow external work) opt out.
+- The operator endpoint is on the worker, whose only port is the internal management port; an API test asserts the API exposes neither it nor the demo endpoint. The `demo-jobs` profile exists only for the local end-to-end check.
+- Worker tests run with `app.jobs.enabled=false` (Failsafe system property) and start runners explicitly, because cached test contexts keep their runners polling the shared database.
+
 ## Risks / Trade-offs
 
 - [Handler longer than lease -> duplicate concurrent execution] -> per-type lease, timer metric on duration, idempotent handlers; heartbeats if ever needed.

@@ -15,7 +15,7 @@
 
 ## 3. Async propagation contract
 
-- [ ] 3.1 Implement trace context capture (`traceparent` string of the current span) and restore-and-run (child span, error recording, new trace + warning on invalid input) in `common`; verify unit tests: capture inside a span returns a valid `traceparent`, restore on another thread yields the same trace id with the captured span as parent, empty/malformed input runs the work in a new trace and logs a warning.
+- [x] 3.1 Implement trace context capture (`traceparent` string of the current span) and restore-and-run (child span, error recording, new trace + warning on invalid input) in `common`; verify unit tests: capture inside a span returns a valid `traceparent`, restore on another thread yields the same trace id with the captured span as parent, empty/malformed input runs the work in a new trace and logs a warning. (Done in `add-outbox-job-queue`, which needed it first: `common/jobs/TraceContexts` plus the Micrometer Tracing OpenTelemetry bridge without an exporter; verified by its job tracing IT. This change adds export, sampling from env and the other tasks.)
 - [ ] 3.2 Document the contract (when to capture, column type, parent-child semantics, no baggage) in `docs/observability.md`; verify the documented example compiles as a test snippet.
 
 ## 4. Collector and Grafana Cloud
@@ -24,6 +24,7 @@
 - [ ] 4.2 Write `deploy/otel-collector/config.yaml` (otlp + filelog receivers, memory_limiter, resource, redaction, batch, otlphttp with basicauth, bounded sending queue, health check) and `deploy/compose.prod.otel.yaml`; verify locally with a mock OTLP sink that traces, metrics and parsed JSON logs arrive with `deployment.environment.name` set and an `authorization` attribute removed.
 - [ ] 4.3 Deploy the collector to the demo VM (via the deployment pipeline's overlay discovery, or manually with `docker compose -f compose.prod.otel.yaml up -d` if the pipeline is not yet in place); verify in Grafana Cloud that API traces, `http_server_requests_seconds` metrics and API/Caddy logs from `demo` arrive and that searching logs by a trace id returns that request's lines.
 - [ ] 4.4 Verify resilience: stop the collector on the VM, drive 5 minutes of requests (simple loop or k6 smoke), confirm all succeed and container memory stays below its limit, restart the collector and confirm export resumes; record the result in `docs/observability.md`.
+- [ ] 4.5 Add the job queue panels (backlog, lag = `jobs.oldest.age`, executions by outcome, dead) to the dashboards as code, moved here from `add-outbox-job-queue`; verify the panels show data from a local run with the collector, and that a `demo-jobs` request (see `docs/runbooks/job-queue.md`) appears in Grafana Cloud as one trace with the request span and its `job demo.echo` span.
 
 ## 5. Documentation
 

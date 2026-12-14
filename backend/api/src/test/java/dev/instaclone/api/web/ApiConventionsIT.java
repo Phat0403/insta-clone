@@ -30,6 +30,17 @@ class ApiConventionsIT extends ApiIntegrationTest {
     }
 
     @Test
+    void jobOperatorActionsAndTheDemoEndpointAreNotOnTheApi() {
+        String token = signup().accessToken();
+
+        // Operator actions live only on the worker's internal management port.
+        assertProblem(getAuthenticated("/actuator/jobs", token), 404, null);
+        assertThat(Http.get(managementUrl("/actuator/jobs")).statusCode()).isEqualTo(404);
+        // The demo-jobs profile is off unless explicitly activated.
+        assertProblem(post("/api/v1/demo/jobs", null, "Authorization", "Bearer " + token), 404, null);
+    }
+
+    @Test
     void preflightFromConfiguredWebOriginIsAllowed() {
         HttpResponse<String> response = Http.send(preflight(WEB_ORIGIN, "/api/v1/auth/refresh"));
 
