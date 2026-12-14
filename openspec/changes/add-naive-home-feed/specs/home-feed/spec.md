@@ -24,7 +24,7 @@ The home feed of a user SHALL contain exactly the existing posts authored by the
 
 #### Scenario: Page size capped
 - **WHEN** a user requests the feed with a page size of 200
-- **THEN** at most 50 posts are returned
+- **THEN** the response is 400, as for every other list (page size 1 to 50)
 
 #### Scenario: Invalid cursor
 - **WHEN** a user requests the feed with a cursor the system did not issue

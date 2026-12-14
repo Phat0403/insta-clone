@@ -1332,6 +1332,63 @@
         "security" : [ ]
       }
     },
+    "/api/v1/feed" : {
+      "get" : {
+        "tags" : [ "feed-controller" ],
+        "summary" : "Your home feed: posts by people you follow and by you, newest first",
+        "operationId" : "read",
+        "parameters" : [ {
+          "name" : "cursor",
+          "in" : "query",
+          "description" : "nextCursor of the previous page",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "1 to 50, default 20",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One page",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FeedPage"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid cursor or limit; restart from the first page",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comments/{commentId}" : {
       "delete" : {
         "tags" : [ "comment-controller" ],
@@ -1890,6 +1947,22 @@
           }
         },
         "required" : [ "components", "status", "version" ]
+      },
+      "FeedPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Post"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ],
+            "description" : "null on the last page"
+          }
+        },
+        "required" : [ "items", "nextCursor" ]
       }
     },
     "securitySchemes" : {

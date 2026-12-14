@@ -1,16 +1,15 @@
 // Layout ported from vibeX src/pages/PostDetail.tsx (MIT, see THIRD_PARTY_NOTICES.md).
-import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { FullPageSpinner } from "@/auth/RequireAuth";
 import { useAuth } from "@/auth/useAuth";
-import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 import { CommentForm, CommentList } from "./Comments";
 import { LikeButton } from "./LikeButton";
+import { Carousel, PostAuthorHeader } from "./PostCard";
 import { useDeletePost, usePost, type Post } from "./postsApi";
 
 /** `/p/:postId`: the carousel, author, caption, and delete for the author. */
@@ -53,14 +52,7 @@ function PostDetail({ post }: { post: Post }) {
           <Carousel post={post} />
           <div className="flex flex-col">
             <div className="flex items-center gap-3 border-b p-4">
-              <Link to={`/${author.username}`} className="flex min-w-0 flex-1 items-center gap-3">
-                <UserAvatar
-                  username={author.username}
-                  url={author.avatarUrl}
-                  className="h-8 w-8 text-sm"
-                />
-                <span className="truncate text-sm font-semibold">{author.username}</span>
-              </Link>
+              <PostAuthorHeader post={post} />
             </div>
             <div className="max-h-[420px] flex-1 space-y-4 overflow-y-auto p-4">
               {post.caption && (
@@ -93,77 +85,6 @@ function PostDetail({ post }: { post: Post }) {
         </div>
       </Card>
     </div>
-  );
-}
-
-function Carousel({ post }: { post: Post }) {
-  const [index, setIndex] = useState(0);
-  const count = post.media.length;
-  const current = post.media[index]!;
-
-  return (
-    <div className="relative aspect-square bg-muted" aria-roledescription="carousel">
-      <img
-        src={current.url}
-        alt={`Photo ${index + 1} of ${count} by ${post.author.username}`}
-        className="h-full w-full object-cover"
-      />
-      {count > 1 && (
-        <>
-          {index > 0 && (
-            <CarouselArrow label="Previous photo" side="left" onClick={() => setIndex(index - 1)}>
-              <ChevronLeft className="h-5 w-5" />
-            </CarouselArrow>
-          )}
-          {index < count - 1 && (
-            <CarouselArrow label="Next photo" side="right" onClick={() => setIndex(index + 1)}>
-              <ChevronRight className="h-5 w-5" />
-            </CarouselArrow>
-          )}
-          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1">
-            {post.media.map((media, dot) => (
-              <button
-                key={media.id}
-                type="button"
-                aria-label={`Show photo ${dot + 1}`}
-                aria-current={dot === index}
-                onClick={() => setIndex(dot)}
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  dot === index ? "bg-white" : "bg-white/50",
-                )}
-              />
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function CarouselArrow({
-  label,
-  side,
-  onClick,
-  children,
-}: {
-  label: string;
-  side: "left" | "right";
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className={cn(
-        "absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-black shadow hover:bg-white",
-        side === "left" ? "left-3" : "right-3",
-      )}
-    >
-      {children}
-    </button>
   );
 }
 

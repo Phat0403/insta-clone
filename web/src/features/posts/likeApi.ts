@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiFetch, readJson } from "@/api/client";
 import type { components } from "@/api/schema";
-import { postKey, updateCachedPost, type Post } from "./postsApi";
+import { cachedPostKeys, updateCachedPost } from "./postsApi";
 
 export type LikeResponse = components["schemas"]["LikeResponse"];
 
@@ -23,8 +23,9 @@ export function useSetLiked(postId: string) {
       ),
     onMutate: async (liked) => {
       const version = ++latest.current;
-      await queryClient.cancelQueries({ queryKey: postKey(postId) });
-      const previous = queryClient.getQueriesData<Post>({ queryKey: postKey(postId) });
+      const keys = cachedPostKeys(postId);
+      await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+      const previous = keys.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
       updateCachedPost(queryClient, postId, (post) =>
         post.likedByMe === liked
           ? post

@@ -12,6 +12,19 @@ import org.junit.jupiter.params.provider.ValueSource;
 class PagingTest {
 
     @Test
+    void tsidCursorsCarryTheIdsTimestampAndRejectAMismatch() {
+        long id = com.github.f4b6a3.tsid.TsidCreator.getTsid().toLong();
+        KeysetCursor cursor = KeysetCursor.ofTsid(id);
+
+        assertThat(KeysetCursor.decodeTsidOrNull(cursor.encode())).isEqualTo(cursor);
+        assertThat(KeysetCursor.decodeTsidOrNull(null)).isNull();
+        assertThatThrownBy(() -> KeysetCursor.decodeTsidOrNull(new KeysetCursor(cursor.sortKey() - 1, id).encode()))
+                .isInstanceOf(InvalidPageException.class);
+        assertThatThrownBy(() -> KeysetCursor.decodeTsidOrNull("not-a-cursor"))
+                .isInstanceOf(InvalidPageException.class);
+    }
+
+    @Test
     void cursorRoundTrips() {
         KeysetCursor cursor = new KeysetCursor(1_765_700_000_123_456L, 7_312_456_789_012_345_678L);
 

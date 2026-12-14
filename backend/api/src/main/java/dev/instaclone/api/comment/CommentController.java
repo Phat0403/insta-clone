@@ -59,7 +59,7 @@ public class CommentController {
             @Parameter(description = "nextCursor of the previous page") @RequestParam(required = false) String cursor,
             @Parameter(description = "1 to 50, default 20") @RequestParam(required = false) Integer limit) {
         CommentService.CommentPage page = comments.list(PostController.parsePostId(postId),
-                KeysetCursor.decodeOrNull(cursor), PageSize.resolve(limit));
+                KeysetCursor.decodeTsidOrNull(cursor), PageSize.resolve(limit));
         return new CommentPageResponse(page.items(), page.nextCursor());
     }
 

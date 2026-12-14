@@ -27,7 +27,10 @@ describe("routing and auth pages", () => {
   });
 
   it("restores the session on load without asking for credentials", async () => {
-    fakeApi({ "POST /api/v1/auth/refresh": () => json(200, session("ana_dev")) });
+    fakeApi({
+      "POST /api/v1/auth/refresh": () => json(200, session("ana_dev")),
+      "GET /api/v1/feed": () => json(200, { items: [], nextCursor: null }),
+    });
     renderApp("/");
 
     expect(await screen.findByRole("heading", { name: "Welcome, ana_dev" })).toBeInTheDocument();
@@ -60,6 +63,7 @@ describe("routing and auth pages", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedOut,
       "POST /api/v1/auth/signup": () => json(201, session("ana_dev")),
+      "GET /api/v1/feed": () => json(200, { items: [], nextCursor: null }),
     });
     renderApp("/signup");
 

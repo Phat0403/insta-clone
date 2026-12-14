@@ -55,6 +55,11 @@ management:
       enabled: false
     redis:
       enabled: false
+  metrics:
+    distribution:
+      # Feed latency is what the load tests compare across feed strategies.
+      percentiles-histogram:
+        feed.read: true
 
 springdoc:
   packages-to-scan: dev.instaclone

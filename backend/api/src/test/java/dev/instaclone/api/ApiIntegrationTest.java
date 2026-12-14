@@ -2,6 +2,7 @@ package dev.instaclone.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.instaclone.common.id.IdGenerator;
 import dev.instaclone.common.test.Http;
 import dev.instaclone.common.test.SharedMinio;
 import dev.instaclone.common.test.SharedPostgres;
@@ -13,10 +14,12 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -41,6 +44,12 @@ public abstract class ApiIntegrationTest {
 
     protected static final JsonMapper JSON = JsonMapper.builder().build();
     protected static final String PASSWORD = "correct horse battery";
+
+    @Autowired
+    private JdbcTemplate testJdbc;
+
+    @Autowired
+    private IdGenerator testIds;
 
     @LocalServerPort
     protected int port;
@@ -101,6 +110,15 @@ public abstract class ApiIntegrationTest {
         assertThat(post("/api/v1/media/" + mediaId + "/confirm", null, "Authorization", "Bearer " + account.accessToken())
                 .statusCode()).isEqualTo(200);
         return Long.parseLong(mediaId);
+    }
+
+    /** A user row straight in the database (no password, no tokens): for tests that need many users fast. */
+    protected long insertUser() {
+        long id = testIds.next();
+        String username = uniqueUsername();
+        testJdbc.update("insert into users (id, username, email, password_hash, created_at, updated_at) "
+                + "values (?, ?, ?, 'x', now(), now())", id, username, username + "@example.com");
+        return id;
     }
 
     protected static String uniqueUsername() {
