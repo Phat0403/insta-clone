@@ -4,6 +4,7 @@ import { Home, LogOut, PlusSquare, User } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
 import { Button } from "@/components/ui/button";
+import { UserSearchBox } from "@/features/search/UserSearchBox";
 import { cn } from "@/lib/utils";
 
 export function AppShell() {
@@ -27,9 +28,13 @@ export function AppShell() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 items-center justify-between">
-          <Link to="/" className="bg-brand bg-clip-text text-2xl font-semibold text-transparent">
+          <Link
+            to="/"
+            className="hidden bg-brand bg-clip-text text-2xl font-semibold text-transparent sm:block"
+          >
             insta-clone
           </Link>
+          <UserSearchBox className="mx-3 w-full max-w-64 sm:mx-6" />
           <nav aria-label="Main" className="hidden items-center gap-6 md:flex">
             {navItems.map(({ icon: Icon, label, path }) => (
               <Link

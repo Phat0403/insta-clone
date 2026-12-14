@@ -7,7 +7,8 @@ backend, React web app, PostgreSQL, Valkey and S3-compatible storage. Planning l
 [`openspec/`](openspec/) (one change per feature) and work is tracked in GitHub issues.
 
 Current state: accounts, profiles, follows, avatars, photo posts, likes, comments and a home
-feed. You can sign up, log in and out, follow people and see their posts on `/`, edit your name, bio and photo at `/accounts/edit`, publish posts of up to 10
+feed. You can sign up, log in and out, find people with the search box, follow them and see
+their posts on `/`, edit your name, bio and photo at `/accounts/edit`, publish posts of up to 10
 photos at `/create`, view, like and comment on them at `/p/<id>`, browse the grid on `/<username>`, and delete your own
 (images upload straight to object storage, see
 [`docs/architecture/media.md`](docs/architecture/media.md)); the system status page is at `/status`. See [`docs/architecture.md`](docs/architecture.md) for the

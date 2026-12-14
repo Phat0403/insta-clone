@@ -45,6 +45,12 @@ An integration test (Testcontainers Postgres) bulk-inserts 100,000 users with `g
 ### D6. Web
 `UserSearchBox` in the top navigation following the WAI-ARIA combobox pattern (`role="combobox"`, `listbox`, `aria-activedescendant`). Input is normalized client-side with the same rules; requests start only at >= 2 normalized characters, debounced 250 ms, via TanStack Query keyed `['user-search', q]` with `staleTime` 30 s and `placeholderData: keepPreviousData`; TanStack Query's `AbortSignal` cancels superseded requests. Arrow keys move the highlight, Enter navigates to `/{username}`, Escape and outside click close, "No users found" on empty results.
 
+### D7. Implementation notes
+- Results include `avatarUrl` (nullable): post and comment authors gained it as `UserSummary`, and the type-ahead shows avatars like Instagram.
+- Normalization and limits live in `common` as `UserSearchRules`; a query that cannot match any username (too long, or a character outside `[a-z0-9._]`) returns an empty list without touching the database.
+- The latency test seeds 100,000 users inside a rolled-back transaction and measures the service call (p50 4.6 ms, p95 8.8 ms locally, plan uses `uq_users_username`); ranking tests that set follower counts directly also roll back, because other integration tests check counters against the follows table database-wide. Numbers: `docs/benchmarks/user-search.md`.
+- Web: the search box replaces the logo on narrow screens (the logo shows from `sm` up), so search is available on mobile too. Outside clicks are detected with `pointerdown`; option rows prevent the default pointer action so the input keeps focus.
+
 ## Risks / Trade-offs
 
 - [Broad 2-character prefixes on a large table exceed 100 ms] -> D4 mitigations, decided by D5 measurements and later synthetic-data runs.
