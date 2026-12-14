@@ -34,6 +34,12 @@ Server-side: Unicode NFC normalize, trim (`String.strip()`), convert `\r\n`/`\r`
 ### D4. Web
 Routes inside `RequireAuth`: `/:username` (profile) and `/accounts/edit`. `accounts` is a reserved username (from `add-user-auth`), so the static route never collides with a profile. TanStack Query key `['profile', username]`; the edit mutation updates the cache for the own username and invalidates it. React renders text via JSX text nodes only (no `dangerouslySetInnerHTML`); bio uses CSS `white-space: pre-line` for line breaks. Display name falls back to username. Own-profile detection compares the route username with `GET /me` data cached at login.
 
+### D5. Implementation notes
+- PATCH reads the body as a Jackson `JsonNode`: a missing key is "unchanged", `""` or `null` clears, a non-string is a 400 field error. OpenAPI documents the body with the `UpdateProfileRequest` schema.
+- Impossible usernames (wrong length or characters, checked with `CredentialRules.isWellFormedUsername`) return the same 404 problem (`/problems/user-not-found`) without a query.
+- Web: the edit mutation writes the response into the `['profile', username]` cache and also invalidates it, so the profile page shows the saved values at once and then confirms them with the server. The avatar slot shows the username's initial until `add-media-upload`; the profile header and edit form are ported from vibeX `Profile.tsx` / `EditProfile.tsx`.
+- `docs/architecture/counters.md` holds the counter contract. Until `follows` and `posts` exist the drift check is "every counter is 0"; the owning changes replace it with recounts.
+
 ## Risks / Trade-offs
 
 - [Counter drift if a later change forgets to update counters in the same transaction] -> The counter contract is stated here and in the owning changes; `add-follow-graph` and `add-photo-posts` each test their counter updates. A drift-repair SQL query is documented in `docs/architecture/counters.md` (recompute from source tables).

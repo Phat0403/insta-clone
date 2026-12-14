@@ -33,6 +33,21 @@ public class User implements Persistable<Long> {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "display_name", length = 50)
+    private String displayName;
+
+    @Column(name = "bio", length = 150)
+    private String bio;
+
+    @Column(name = "post_count", nullable = false)
+    private int postCount;
+
+    @Column(name = "follower_count", nullable = false)
+    private int followerCount;
+
+    @Column(name = "following_count", nullable = false)
+    private int followingCount;
+
     @Transient
     private boolean isNew;
 
@@ -75,6 +90,36 @@ public class User implements Persistable<Long> {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public int getPostCount() {
+        return postCount;
+    }
+
+    public int getFollowerCount() {
+        return followerCount;
+    }
+
+    public int getFollowingCount() {
+        return followingCount;
+    }
+
+    public void changeDisplayName(String displayName, Instant now) {
+        this.displayName = displayName;
+        this.updatedAt = now;
+    }
+
+    public void changeBio(String bio, Instant now) {
+        this.bio = bio;
+        this.updatedAt = now;
     }
 
     public void changePasswordHash(String passwordHash, Instant now) {

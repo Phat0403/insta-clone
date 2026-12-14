@@ -1,21 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
-import { AuthProvider } from "@/auth/AuthContext";
 import { clearSession } from "@/auth/session";
-import { fakeApi, json, session } from "@/test/fakeApi";
-import { AppRoutes } from "./AppRoutes";
-
-function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
-}
+import { fakeApi, json, profile, session } from "@/test/fakeApi";
+import { renderApp } from "@/test/renderApp";
 
 const signedOut = () =>
   json(401, { type: "/problems/invalid-refresh-token", title: "Session expired", status: 401 });
@@ -27,19 +15,20 @@ describe("routing and auth pages", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedOut,
       "POST /api/v1/auth/login": () => json(200, session("ana_dev")),
+      "GET /api/v1/users/ana_dev": () => json(200, profile("ana_dev")),
     });
-    renderAt("/ana_dev");
+    renderApp("/ana_dev");
 
     await userEvent.type(await screen.findByLabelText("Username or email"), "ana_dev");
     await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
     await userEvent.click(screen.getByRole("button", { name: "Log in" }));
 
-    expect(await screen.findByRole("heading", { name: "@ana_dev" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "ana_dev" })).toBeInTheDocument();
   });
 
   it("restores the session on load without asking for credentials", async () => {
     fakeApi({ "POST /api/v1/auth/refresh": () => json(200, session("ana_dev")) });
-    renderAt("/");
+    renderApp("/");
 
     expect(await screen.findByRole("heading", { name: "Welcome, ana_dev" })).toBeInTheDocument();
   });
@@ -55,7 +44,7 @@ describe("routing and auth pages", () => {
           detail: "The username, email or password is incorrect.",
         }),
     });
-    renderAt("/login");
+    renderApp("/login");
 
     await userEvent.type(await screen.findByLabelText("Username or email"), "ana_dev");
     await userEvent.type(screen.getByLabelText("Password"), "wrong password");
@@ -72,7 +61,7 @@ describe("routing and auth pages", () => {
       "POST /api/v1/auth/refresh": signedOut,
       "POST /api/v1/auth/signup": () => json(201, session("ana_dev")),
     });
-    renderAt("/signup");
+    renderApp("/signup");
 
     await userEvent.type(await screen.findByLabelText("Email"), "ana@example.com");
     await userEvent.type(screen.getByLabelText("Username"), "ana_dev");
@@ -94,7 +83,7 @@ describe("routing and auth pages", () => {
           errors: [{ field: "username", message: "This username is already taken" }],
         }),
     });
-    renderAt("/signup");
+    renderApp("/signup");
 
     await userEvent.type(await screen.findByLabelText("Email"), "ana@example.com");
     await userEvent.type(screen.getByLabelText("Username"), "ana_dev");
@@ -115,7 +104,7 @@ describe("routing and auth pages", () => {
       "POST /api/v1/auth/refresh": () => json(200, session("ana_dev")),
       "POST /api/v1/auth/logout": () => new Response(null, { status: 204 }),
     });
-    renderAt("/");
+    renderApp("/");
 
     await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
 

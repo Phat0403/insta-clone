@@ -31,7 +31,7 @@ test("sign up, stay signed in across a reload, log out, log back in", async ({ p
   await page.getByRole("button", { name: "Log in" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/${username}$`));
-  await expect(page.getByRole("heading", { name: `@${username}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: username, exact: true })).toBeVisible();
 });
 
 test("a taken username is shown next to the field", async ({ page }) => {

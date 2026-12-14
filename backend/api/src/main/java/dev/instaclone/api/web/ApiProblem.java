@@ -45,6 +45,11 @@ public class ApiProblem extends RuntimeException {
                 List.of(new FieldError("email", "An account with this email already exists")), null);
     }
 
+    public static ApiProblem userNotFound() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/user-not-found", "User not found",
+                "No user has this username.", List.of(), null);
+    }
+
     public static ApiProblem invalidCredentials() {
         return new ApiProblem(HttpStatus.UNAUTHORIZED, "/problems/invalid-credentials", "Invalid credentials",
                 "The username, email or password is incorrect.", List.of(), null);
