@@ -113,6 +113,211 @@
         }
       }
     },
+    "/api/v1/me/avatar" : {
+      "put" : {
+        "tags" : [ "avatar-controller" ],
+        "summary" : "Use one of your uploaded images as your avatar; the previous one is released",
+        "operationId" : "setAvatar",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetAvatarRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The updated profile",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such media item of yours",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Media not uploaded yet or already in use",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "avatar-controller" ],
+        "summary" : "Remove your avatar",
+        "operationId" : "removeAvatar",
+        "responses" : {
+          "204" : {
+            "description" : "Avatar removed (also when there was none)"
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{mediaId}/confirm" : {
+      "post" : {
+        "tags" : [ "media-controller" ],
+        "summary" : "Confirm an upload after the PUT succeeded; idempotent",
+        "operationId" : "confirm",
+        "parameters" : [ {
+          "name" : "mediaId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The media item is UPLOADED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Media"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such media item of yours",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Nothing uploaded yet",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Uploaded file does not match the declaration (deleted)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/upload-urls" : {
+      "post" : {
+        "tags" : [ "media-controller" ],
+        "summary" : "Start an image upload: returns a presigned PUT URL valid for 15 minutes",
+        "operationId" : "uploadUrl",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UploadUrlRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Upload URL issued; the media item is PENDING",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UploadUrlResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Unsupported type or size",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "More than 60 uploads in an hour",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/signup" : {
       "post" : {
         "tags" : [ "auth-controller" ],
@@ -714,6 +919,116 @@
         },
         "required" : [ "followerCount", "following" ]
       },
+      "SetAvatarRequest" : {
+        "type" : "object",
+        "properties" : {
+          "mediaId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "mediaId" ]
+      },
+      "Profile" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : [ "string", "null" ]
+          },
+          "bio" : {
+            "type" : [ "string", "null" ]
+          },
+          "postCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "followerCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "followingCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "followedByMe" : {
+            "type" : "boolean",
+            "description" : "Whether the signed-in viewer follows this user; false on the own profile"
+          },
+          "avatarUrl" : {
+            "type" : [ "string", "null" ],
+            "description" : "Public URL of the avatar image, null when none is set"
+          }
+        },
+        "required" : [ "avatarUrl", "bio", "displayName", "followedByMe", "followerCount", "followingCount", "id", "postCount", "username" ]
+      },
+      "Media" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "contentType" : {
+            "type" : "string"
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "contentType", "id", "sizeBytes", "status", "url" ]
+      },
+      "UploadUrlRequest" : {
+        "type" : "object",
+        "properties" : {
+          "contentType" : {
+            "type" : "string",
+            "enum" : [ "image/jpeg", "image/png", "image/webp" ]
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "1 to 20,971,520 bytes"
+          }
+        },
+        "required" : [ "contentType", "sizeBytes" ]
+      },
+      "UploadUrlResponse" : {
+        "type" : "object",
+        "properties" : {
+          "mediaId" : {
+            "type" : "string"
+          },
+          "uploadUrl" : {
+            "type" : "string"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "headers" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Headers to send with the PUT; browsers set Content-Length themselves"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "expiresAt", "headers", "mediaId", "method", "uploadUrl" ]
+      },
       "SignupRequest" : {
         "type" : "object",
         "properties" : {
@@ -797,40 +1112,6 @@
           }
         }
       },
-      "Profile" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string"
-          },
-          "username" : {
-            "type" : "string"
-          },
-          "displayName" : {
-            "type" : [ "string", "null" ]
-          },
-          "bio" : {
-            "type" : [ "string", "null" ]
-          },
-          "postCount" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "followerCount" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "followingCount" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "followedByMe" : {
-            "type" : "boolean",
-            "description" : "Whether the signed-in viewer follows this user; false on the own profile"
-          }
-        },
-        "required" : [ "bio", "displayName", "followedByMe", "followerCount", "followingCount", "id", "postCount", "username" ]
-      },
       "UserListItem" : {
         "type" : "object",
         "properties" : {
@@ -876,9 +1157,12 @@
           },
           "email" : {
             "type" : "string"
+          },
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "email", "id", "username" ]
+        "required" : [ "avatarUrl", "email", "id", "username" ]
       },
       "HealthComponents" : {
         "type" : "object",

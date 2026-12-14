@@ -78,6 +78,15 @@ request URL, `XMLHttpRequest` PUT (fetch has no upload progress) with the return
 confirmed media. Buckets need a CORS rule allowing `PUT` with `Content-Type` from the web origin: a MinIO `mc` init
 step in compose and an R2 CORS rule in Terraform.
 
+### D9. Implementation notes
+- Two storage endpoints: `app.storage.endpoint` (server-side calls) and `app.storage.public-endpoint` (what presigned URLs are signed for). Inside Docker the api reaches MinIO at `http://minio:9000` while browsers use `http://localhost:19000`; the SigV4 signature covers the host, so the URL must be signed for the browser-facing host.
+- The S3 client sets `requestChecksumCalculation`/`responseChecksumValidation` to `WHEN_REQUIRED`: AWS SDK 2.30+ adds flexible checksums by default, which S3-compatible stores do not all accept.
+- Community MinIO has no per-bucket CORS; local compose sets `MINIO_API_CORS_ALLOW_ORIGIN` and makes `originals/` anonymously readable with `mc anonymous set download`. The R2 CORS rule moved to `provision-cloud-infrastructure` task 4.2 because the owner chose to build locally first and `infra/terraform` does not exist yet.
+- Media writes use `JdbcClient` (conditional updates are the point); `users.avatar_media_id` is mapped read-only on the `User` entity and written only by `AvatarService`, which locks the user row so concurrent avatar changes serialize. Setting the current avatar again is a no-op (200).
+- `GET /api/v1/me` also returns `avatarUrl`.
+- Web: a small `UserAvatar` (plain `<img>` with initial fallback, also on load error) instead of the Radix avatar, whose image only renders after loading and is therefore invisible to jsdom tests. Upload progress comes from `XMLHttpRequest.upload.onprogress`; `Content-Length` is never set by script (browsers forbid it).
+- The expiry scenario is tested by presigning the same request with a 1 s lifetime and waiting 2 s, since expiry is enforced by MinIO's clock.
+
 ## Risks / Trade-offs
 
 - [Declared type trusted in Tier 1; a non-image body labeled `image/jpeg` is stored] -> served with the declared

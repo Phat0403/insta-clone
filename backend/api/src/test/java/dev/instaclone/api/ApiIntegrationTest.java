@@ -3,6 +3,7 @@ package dev.instaclone.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.instaclone.common.test.Http;
+import dev.instaclone.common.test.SharedMinio;
 import dev.instaclone.common.test.SharedPostgres;
 import dev.instaclone.common.test.SharedValkey;
 import java.net.URI;
@@ -16,6 +17,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,6 +33,11 @@ import tools.jackson.databind.json.JsonMapper;
         "app.rate-limit.rules.login-id-fail.limit=100000"})
 @ImportTestcontainers({SharedPostgres.class, SharedValkey.class})
 public abstract class ApiIntegrationTest {
+
+    @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry registry) {
+        SharedMinio.register(registry);
+    }
 
     protected static final JsonMapper JSON = JsonMapper.builder().build();
     protected static final String PASSWORD = "correct horse battery";

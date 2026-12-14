@@ -48,6 +48,10 @@ public class User implements Persistable<Long> {
     @Column(name = "following_count", nullable = false)
     private int followingCount;
 
+    /** Written only by AvatarService (SQL); read here for profile responses. */
+    @Column(name = "avatar_media_id", insertable = false, updatable = false)
+    private Long avatarMediaId;
+
     @Transient
     private boolean isNew;
 
@@ -110,6 +114,10 @@ public class User implements Persistable<Long> {
 
     public int getFollowingCount() {
         return followingCount;
+    }
+
+    public Long getAvatarMediaId() {
+        return avatarMediaId;
     }
 
     public void changeDisplayName(String displayName, Instant now) {

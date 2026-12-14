@@ -32,10 +32,18 @@
         <tsid-creator.version>5.2.6</tsid-creator.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <datasource-proxy.version>1.11.1</datasource-proxy.version>
+        <awssdk.version>2.60.4</awssdk.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${awssdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>dev.instaclone</groupId>
                 <artifactId>common</artifactId>

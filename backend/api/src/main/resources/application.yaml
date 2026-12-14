@@ -82,6 +82,18 @@ app:
       signup-ip:
         limit: 5
         window: 1h
+      upload-user:
+        limit: 60
+        window: 1h
+  media:
+    # Required in deployed environments: the image CDN origin, e.g. https://img.<domain>.
+    public-base-url: ${MEDIA_PUBLIC_BASE_URL:}
+    upload-url-ttl: 15m
+    max-size-bytes: 20971520
+    allowed-types:
+      - image/jpeg
+      - image/png
+      - image/webp
   health:
     check-timeout: 3s
   web:

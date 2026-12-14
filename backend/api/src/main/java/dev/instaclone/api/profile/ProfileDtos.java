@@ -10,7 +10,7 @@ public final class ProfileDtos {
 
     /** Public profile. Later changes add fields (avatar, follow state); clients must ignore unknown fields. */
     @Schema(name = "Profile", requiredProperties = {"id", "username", "displayName", "bio", "postCount",
-            "followerCount", "followingCount", "followedByMe"})
+            "followerCount", "followingCount", "followedByMe", "avatarUrl"})
     public record ProfileResponse(
             String id,
             String username,
@@ -19,12 +19,13 @@ public final class ProfileDtos {
             int postCount,
             int followerCount,
             int followingCount,
-            @Schema(description = "Whether the signed-in viewer follows this user; false on the own profile") boolean followedByMe) {
+            @Schema(description = "Whether the signed-in viewer follows this user; false on the own profile") boolean followedByMe,
+            @Schema(nullable = true, description = "Public URL of the avatar image, null when none is set") String avatarUrl) {
 
-        static ProfileResponse of(User user, boolean followedByMe) {
+        static ProfileResponse of(User user, boolean followedByMe, String avatarUrl) {
             return new ProfileResponse(Long.toString(user.getId()), user.getUsername(), user.getDisplayName(),
                     user.getBio(), user.getPostCount(), user.getFollowerCount(), user.getFollowingCount(),
-                    followedByMe);
+                    followedByMe, avatarUrl);
         }
     }
 

@@ -22,7 +22,7 @@
 ## 4. Cloudflare
 
 - [ ] 4.1 Add the proxied API DNS record, zone SSL `strict` + Always Use HTTPS, and the origin CA certificate (TLS key + cert stored as `<env>-origin-tls-*` secrets); verify `dig api.<domain>` returns Cloudflare IPs and both secrets have a version.
-- [ ] 4.2 Add the R2 media bucket with custom domain on the image hostname, `r2.dev` access disabled and CORS for the web origin; store owner-created R2 credentials in the secrets; verify an uploaded test object is served at `https://img.<domain>/<key>` with a Cloudflare `cf-cache-status` header, the hostname root returns no listing, and a preflight from a foreign origin is rejected.
+- [ ] 4.2 Add the R2 media bucket with custom domain on the image hostname, `r2.dev` access disabled and CORS for the web origin (allowing `PUT` with `Content-Type`, `Content-Length` and `Cache-Control`, required by presigned media uploads from `add-media-upload`); store owner-created R2 credentials in the secrets; verify an uploaded test object is served at `https://img.<domain>/<key>` with a Cloudflare `cf-cache-status` header, the hostname root returns no listing, and a preflight from a foreign origin is rejected.
 - [ ] 4.3 Add the Pages project (direct upload) with the web hostname as custom domain; verify `npx wrangler pages deploy` of a placeholder `index.html` is served at `https://app.<domain>`.
 - [ ] 4.4 Expose outputs needed by CD and observability (VM name/zone, registry URL, WIF provider, deployer email, Pages project, hostnames, db mode); verify `terraform output` lists them and contains no secret values.
 

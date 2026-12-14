@@ -24,6 +24,17 @@
             <groupId>com.github.f4b6a3</groupId>
             <artifactId>tsid-creator</artifactId>
         </dependency>
+        <!-- S3-compatible object storage (MinIO locally, Cloudflare R2 in the cloud). Sync client only. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
 
         <!-- Shared Testcontainers base, published as a test-jar. -->
         <dependency>

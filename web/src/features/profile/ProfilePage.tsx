@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/useAuth";
 import { FullPageSpinner } from "@/auth/RequireAuth";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { ProfileFollowButton } from "@/features/follow/FollowButton";
 import { useProfile } from "./profileApi";
@@ -34,12 +35,11 @@ export function ProfilePage() {
   return (
     <section className="mx-auto max-w-4xl">
       <div className="flex flex-col items-center gap-6 md:flex-row md:items-start md:gap-12">
-        <div
-          aria-hidden="true"
-          className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-brand text-4xl font-semibold text-white md:h-36 md:w-36"
-        >
-          {profile.username[0]?.toUpperCase()}
-        </div>
+        <UserAvatar
+          username={profile.username}
+          url={profile.avatarUrl}
+          className="h-24 w-24 text-4xl md:h-36 md:w-36"
+        />
 
         <div className="flex-1 space-y-4 text-center md:text-left">
           <div className="flex flex-col items-center gap-3 md:flex-row">

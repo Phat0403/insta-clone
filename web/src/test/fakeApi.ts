@@ -23,6 +23,7 @@ export function profile(username: string, overrides: Record<string, unknown> = {
     followerCount: 0,
     followingCount: 0,
     followedByMe: false,
+    avatarUrl: null,
     ...overrides,
   };
 }
