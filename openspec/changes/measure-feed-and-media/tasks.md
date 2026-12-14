@@ -6,6 +6,7 @@
 - [ ] 1.2 Add the like throughput k6 scenario (hot-post mix, toggle like/unlike, convergence probe, warm-up phase) with a smoke profile; verify the smoke profile passes against local compose with both `app.likes.buffered=false` and `true`.
 - [ ] 1.3 Add `--compare <baseline-ref> <tier2-ref>` to `loadtest/run.sh` (single environment, dataset loaded once, `pg_dump` snapshot after load, restore + Valkey flush between runs, both result sets collected, teardown trap unchanged); verify a local dry run (`--target local`, smoke profile) completes both runs and produces two result folders.
 - [ ] 1.4 Scrape end-of-run metrics (Valkey `used_memory`, timeline rebuild count, fan-out entries) into each run's `env.json`; verify the fields are present after the local dry run.
+- [ ] 1.5 Before the comparison, run the `add-feed-load-tests` feed scenarios once against local compose with `app.feed.strategy=timeline` (small dataset), moved here from `add-fanout-timelines` task 7.1; verify k6 reports 0 failed requests and `feed.timeline.rebuild` grows only on each virtual user's first read.
 
 ## 2. Comparison report generator
 

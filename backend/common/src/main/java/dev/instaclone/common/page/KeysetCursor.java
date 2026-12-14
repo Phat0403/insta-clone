@@ -1,6 +1,6 @@
 package dev.instaclone.common.page;
 
-import com.github.f4b6a3.tsid.Tsid;
+import dev.instaclone.common.id.PostIds;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.regex.Matcher;
@@ -20,7 +20,7 @@ public record KeysetCursor(long sortKey, long id) {
 
     /** For lists ordered by a TSID: the id's own timestamp is the sort key. */
     public static KeysetCursor ofTsid(long id) {
-        return new KeysetCursor(Tsid.from(id).getUnixMilliseconds(), id);
+        return new KeysetCursor(PostIds.epochMillis(id), id);
     }
 
     public String encode() {
@@ -52,7 +52,7 @@ public record KeysetCursor(long sortKey, long id) {
      */
     public static KeysetCursor decodeTsidOrNull(String cursor) {
         KeysetCursor decoded = decodeOrNull(cursor);
-        if (decoded != null && decoded.sortKey() != Tsid.from(decoded.id()).getUnixMilliseconds()) {
+        if (decoded != null && decoded.sortKey() != PostIds.epochMillis(decoded.id())) {
             throw invalid();
         }
         return decoded;

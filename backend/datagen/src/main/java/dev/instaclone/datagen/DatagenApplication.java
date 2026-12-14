@@ -24,7 +24,11 @@ import tools.jackson.databind.json.JsonMapper;
  * Wired with imports instead of component scanning, and without stereotype annotations, so the
  * api (which scans {@code dev.instaclone}) ignores these classes when its tests use this module.
  */
-@EnableAutoConfiguration
+// Redis arrives transitively with common's timeline store. This CLI never talks to Valkey.
+@EnableAutoConfiguration(excludeName = {
+        "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
+        "org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration"
+})
 @Import({StorageConfig.class, DatagenApplication.Cli.class})
 public class DatagenApplication {
 

@@ -6,6 +6,7 @@ import dev.instaclone.common.jobs.JobQueue;
 import dev.instaclone.common.jobs.TraceContexts;
 import dev.instaclone.common.test.SharedMinio;
 import dev.instaclone.common.test.SharedPostgres;
+import dev.instaclone.common.test.SharedValkey;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
@@ -41,7 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         // Driven by hand in tests.
         "app.jobs.sweep-interval=1h",
         "app.jobs.metrics-interval=1h"})
-@ImportTestcontainers(SharedPostgres.class)
+@ImportTestcontainers({SharedPostgres.class, SharedValkey.class})
 @Import(JobsIntegrationTest.Spans.class)
 public abstract class JobsIntegrationTest {
 

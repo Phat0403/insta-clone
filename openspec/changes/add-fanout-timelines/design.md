@@ -67,6 +67,15 @@
 - Spans: `feed.fanout` (attributes `post.id`, `fanout.followers`, `fanout.batches`, `fanout.written`), child `feed.fanout.batch`; `feed.backfill`; `feed.timeline.read`, `feed.timeline.rebuild`, `feed.hydrate`, `feed.deep_page`.
 - Metrics: `feed_fanout_duration_seconds`, `feed_fanout_entries_total`, `feed_timeline_reads_total{result=hit|miss}`, `feed_timeline_rebuild_total`, `feed_lazy_cleanup_total`, `feed_publish_to_timeline_seconds`.
 
+## Implementation notes
+
+- D1: timeline members are zero-padded decimal ids. Valkey orders equal scores lexicographically, and padding makes that numeric order, so `(score desc, id desc)` matches `ORDER BY id DESC` inside one millisecond.
+- D3: the rebuild stores published posts only. The author's PROCESSING and FAILED posts are merged in on every read and are not written to followers' timelines, which is what the naive feed already does and what `FeedIT.unpublishedPostsAppearOnlyInTheirAuthorsOwnFeed` locks.
+- D6: a page that runs out of timeline entries continues with the naive query from the last returned id. The read spans are `feed.timeline.read`, `feed.timeline.rebuild`, `feed.hydrate` and `feed.deep_page`.
+- D4: followers are paged by `(created_at, follower_id)` on the existing `ix_follows_followee_created` index instead of `follower_id` alone, which no index serves (a new index on the 20M-row follows table for an order that does not matter). A follow created while a fan-out runs can be missed by that fan-out; its own `feed.backfill` delivers the followee's recent posts. Each batch is one Lua script over up to 1,000 keys (one round trip, same effect as a pipeline).
+- D5: the after-commit own-timeline insert lives in `PostPublisher.publish`, the single publish step, so every publish path (the processing handler, tests) gets it.
+- D9: durations come from observations, so their meter names follow the observation names (`feed.fanout`, `feed.backfill`, ...; Prometheus `feed_fanout_seconds`) rather than `feed_fanout_duration_seconds`. `feed.publish_to_timeline` is measured from `published_at` to the end of delivery.
+
 ## Risks / Trade-offs
 
 - [Valkey down] -> Feed read falls back to the naive query (catch connection errors in the timeline reader, metric `feed_timeline_fallback_total`); fan-out jobs fail and retry with backoff, then repair via rebuild when Valkey returns.
