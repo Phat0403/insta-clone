@@ -42,7 +42,10 @@ import org.springframework.transaction.support.TransactionTemplate;
         // Driven by hand in tests.
         "app.jobs.sweep-interval=1h",
         "app.jobs.metrics-interval=1h",
-        "app.feed.reclassify-interval=1h"})
+        "app.feed.reclassify-interval=1h",
+        "app.likes.flush-interval=1h",
+        "app.likes.reconcile-interval=1h",
+        "app.likes.startup-reconcile-delay=1h"})
 @ImportTestcontainers({SharedPostgres.class, SharedValkey.class})
 @Import(JobsIntegrationTest.Spans.class)
 public abstract class JobsIntegrationTest {

@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { PASSWORD, decodedImageWidth, publishPost, signupViaApi } from "./support";
+import { PASSWORD, decodedImageWidth, getPost, publishPost, signupViaApi } from "./support";
 
 test("follow someone, see their post in the feed, like it there", async ({ page, request }) => {
   const suffix = Date.now().toString(36);
   const bob = `fb_${suffix}`;
   const ana = `fa_${suffix}`;
-  await publishPost(request, await signupViaApi(request, bob), `Hello from ${bob}`);
+  const bobToken = await signupViaApi(request, bob);
+  const postId = await publishPost(request, bobToken, `Hello from ${bob}`);
 
   await page.goto("/signup");
   await page.getByLabel("Email").fill(`${ana}@example.com`);
@@ -31,6 +32,10 @@ test("follow someone, see their post in the feed, like it there", async ({ page,
   await like.click();
   await expect(like).toHaveAttribute("aria-pressed", "true");
   await expect(card.getByTestId("like-count")).toHaveText("1 like");
+  // Other reads see the count once the worker flushed the like buffer (every 5 s).
+  await expect
+    .poll(async () => (await getPost(request, bobToken, postId)).likeCount, { timeout: 10_000 })
+    .toBe(1);
   await page.reload();
   await expect(
     page.getByRole("article", { name: `Post by ${bob}` }).getByTestId("like-count"),

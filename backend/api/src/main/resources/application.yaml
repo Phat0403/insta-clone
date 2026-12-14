@@ -70,6 +70,10 @@ springdoc:
   paths-to-match: /api/v1/**
 
 app:
+  likes:
+    # true: like-count changes go through a Valkey buffer the worker applies every 5 s.
+    # false (rollback): posts.like_count is updated in the like transaction.
+    buffered: true
   feed:
     # naive: the measured baseline query. timeline: the fan-out cache (rebuilds from Postgres).
     strategy: timeline

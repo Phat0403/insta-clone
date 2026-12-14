@@ -17,6 +17,13 @@ Each post SHALL expose a like count equal to the number of users currently likin
 - **WHEN** 500 distinct users like the same post with 0 likes within one second
 - **THEN** reads of the post return a like count of 500 no later than 10 seconds after the last like
 
+### Requirement: Concurrent likes are counted exactly
+When many users like or unlike the same post concurrently, the like count SHALL equal the number of users liking the post no later than 10 seconds after all requests have completed.
+
+#### Scenario: Parallel likes
+- **WHEN** 50 different users like the same post with 0 likes at the same time
+- **THEN** no later than 10 seconds after all requests complete the post's like count is 50
+
 ## ADDED Requirements
 
 ### Requirement: Like count recovery
