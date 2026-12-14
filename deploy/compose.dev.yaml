@@ -43,6 +43,8 @@ services:
     environment:
       MINIO_ROOT_USER: insta
       MINIO_ROOT_PASSWORD: insta-dev-secret
+      # Community MinIO has no per-bucket CORS; this allows browser uploads from the web dev server.
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5173
     ports:
       - "127.0.0.1:19000:9000"
       - "127.0.0.1:19001:9001"
@@ -63,7 +65,11 @@ services:
     entrypoint:
       - sh
       - -c
-      - mc alias set local http://minio:9000 insta insta-dev-secret && mc mb --ignore-existing local/insta-media
+      # Uploaded originals are publicly readable (like the CDN in the cloud); nothing else is.
+      - >-
+        mc alias set local http://minio:9000 insta insta-dev-secret &&
+        mc mb --ignore-existing local/insta-media &&
+        mc anonymous set download local/insta-media/originals
     restart: "no"
 
   api:
@@ -77,6 +83,8 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta
       SPRING_DATA_REDIS_HOST: valkey
+      # Server-side storage calls go over the Docker network; presigned URLs stay on localhost:19000.
+      APP_STORAGE_ENDPOINT: http://minio:9000
       SPRING_DATA_REDIS_PORT: "6379"
       # e2e raises the auth rate limits: browser tests sign up and log in repeatedly.
       SPRING_PROFILES_ACTIVE: local,e2e
@@ -87,6 +95,9 @@ services:
         condition: service_healthy
       valkey:
         condition: service_healthy
+      # Uploads need the bucket and its public-read rule.
+      minio-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
       interval: 5s
@@ -105,6 +116,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta
       SERVER_PORT: "8081"
+      APP_STORAGE_ENDPOINT: http://minio:9000
     depends_on:
       postgres:
         condition: service_healthy

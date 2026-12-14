@@ -1,6 +1,7 @@
 package dev.instaclone.api.auth;
 
 import dev.instaclone.api.auth.AuthDtos.MeResponse;
+import dev.instaclone.api.media.MediaProperties;
 import dev.instaclone.api.web.ProblemSchema;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MeController {
 
     private final UserRepository users;
+    private final MediaProperties media;
 
-    public MeController(UserRepository users) {
+    public MeController(UserRepository users, MediaProperties media) {
         this.users = users;
+        this.media = media;
     }
 
     @GetMapping("/me")
@@ -29,6 +32,8 @@ public class MeController {
     @ApiResponse(responseCode = "401", description = "Missing, expired or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
         User user = users.findById(CurrentUser.id(jwt)).orElseThrow(CurrentUser::gone);
-        return new MeResponse(Long.toString(user.getId()), user.getUsername(), user.getEmail());
+        Long avatar = user.getAvatarMediaId();
+        return new MeResponse(Long.toString(user.getId()), user.getUsername(), user.getEmail(),
+                avatar == null ? null : media.publicUrl(avatar));
     }
 }

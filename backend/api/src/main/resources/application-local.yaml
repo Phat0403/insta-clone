@@ -14,3 +14,15 @@ spring:
 app:
   auth:
     jwt-secret: ${AUTH_JWT_SECRET:local-development-only-jwt-secret-do-not-deploy}
+  # MinIO from deploy/compose.dev.yaml. Inside Docker the api reaches it as http://minio:9000
+  # (APP_STORAGE_ENDPOINT); browsers always use localhost:19000.
+  storage:
+    endpoint: http://localhost:19000
+    public-endpoint: http://localhost:19000
+    region: us-east-1
+    bucket: insta-media
+    access-key: insta
+    secret-key: insta-dev-secret
+    path-style: true
+  media:
+    public-base-url: http://localhost:19000/insta-media

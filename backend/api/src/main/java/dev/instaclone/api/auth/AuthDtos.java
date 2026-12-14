@@ -39,7 +39,7 @@ public final class AuthDtos {
             AccountSummary user) {
     }
 
-    @Schema(name = "Me", requiredProperties = {"id", "username", "email"})
-    public record MeResponse(String id, String username, String email) {
+    @Schema(name = "Me", requiredProperties = {"id", "username", "email", "avatarUrl"})
+    public record MeResponse(String id, String username, String email, @Schema(nullable = true) String avatarUrl) {
     }
 }

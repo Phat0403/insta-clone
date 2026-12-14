@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldMessage } from "@/features/auth/AuthCard";
+import { AvatarEditor } from "./AvatarEditor";
 import { codePointLength, useProfile, useUpdateProfile, type Profile } from "./profileApi";
 
 const LIMITS = { displayName: 50, bio: 150 } as const;
@@ -74,6 +75,7 @@ function EditProfileForm({ profile }: { profile: Profile }) {
   return (
     <section className="mx-auto max-w-xl">
       <h1 className="mb-6 text-xl font-semibold">Edit profile</h1>
+      <AvatarEditor profile={profile} />
       <form onSubmit={onSubmit} className="space-y-6 rounded-lg border bg-card p-6" noValidate>
         <div className="space-y-2">
           <div className="flex justify-between text-xs">

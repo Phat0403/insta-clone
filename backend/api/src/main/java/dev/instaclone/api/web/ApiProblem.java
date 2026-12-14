@@ -50,6 +50,32 @@ public class ApiProblem extends RuntimeException {
                 "No user has this username.", List.of(), null);
     }
 
+    public static ApiProblem mediaNotFound() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/media-not-found", "Media not found",
+                "No media item with this id belongs to you.", List.of(), null);
+    }
+
+    public static ApiProblem uploadMissing() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/upload-missing", "Upload not found",
+                "Nothing was uploaded for this media item yet. Upload the file, then confirm.", List.of(), null);
+    }
+
+    public static ApiProblem uploadMismatch() {
+        return new ApiProblem(HttpStatus.UNPROCESSABLE_CONTENT, "/problems/upload-mismatch", "Upload does not match",
+                "The uploaded file does not match the declared type or exceeds the size limit. It was deleted.",
+                List.of(), null);
+    }
+
+    public static ApiProblem mediaNotUploaded() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/media-not-uploaded", "Media not uploaded",
+                "This media item has not been uploaded and confirmed yet.", List.of(), null);
+    }
+
+    public static ApiProblem mediaInUse() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/media-in-use", "Media already in use",
+                "This media item is already used by a post or an avatar.", List.of(), null);
+    }
+
     public static ApiProblem cannotFollowSelf() {
         return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/cannot-follow-self", "Cannot follow yourself",
                 "You cannot follow your own account.", List.of(), null);

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, readJson } from "@/api/client";
+import { apiFetch, jsonBody, readJson, toApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 
 export type Profile = components["schemas"]["Profile"];
@@ -44,6 +44,34 @@ export function useUpdateProfile() {
       queryClient.setQueryData(profileKey(profile.username), profile);
       void queryClient.invalidateQueries({ queryKey: profileKey(profile.username) });
     },
+  });
+}
+
+/** Sets an uploaded image as the caller's avatar; the response is the updated profile. */
+export function useSetAvatar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mediaId: string) =>
+      readJson<Profile>(
+        await apiFetch("/api/v1/me/avatar", { ...jsonBody({ mediaId }), method: "PUT" }),
+      ),
+    onSuccess: (profile) => queryClient.setQueryData(profileKey(profile.username), profile),
+  });
+}
+
+export function useRemoveAvatar(username: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const response = await apiFetch("/api/v1/me/avatar", { method: "DELETE" });
+      if (!response.ok) {
+        throw await toApiError(response);
+      }
+    },
+    onSuccess: () =>
+      queryClient.setQueryData<Profile>(profileKey(username), (profile) =>
+        profile ? { ...profile, avatarUrl: null } : profile,
+      ),
   });
 }
 

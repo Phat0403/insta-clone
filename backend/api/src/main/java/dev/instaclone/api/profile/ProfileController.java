@@ -43,7 +43,7 @@ public class ProfileController {
     @ApiResponse(responseCode = "404", description = "No user has this username", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     public ProfileResponse profile(@AuthenticationPrincipal Jwt jwt, @PathVariable String username) {
         User user = profiles.byUsername(username);
-        return ProfileResponse.of(user, follows.follows(CurrentUser.id(jwt), user.getId()));
+        return profiles.toResponse(user, follows.follows(CurrentUser.id(jwt), user.getId()));
     }
 
     /**
@@ -62,7 +62,7 @@ public class ProfileController {
         if (!body.isObject()) {
             throw ApiProblem.validation(List.of(new FieldError("body", "Expected a JSON object")));
         }
-        return ProfileResponse.of(profiles.update(CurrentUser.id(jwt), field(body, "displayName"), field(body, "bio")), false);
+        return profiles.toResponse(profiles.update(CurrentUser.id(jwt), field(body, "displayName"), field(body, "bio")), false);
     }
 
     private static ProfileService.Change field(JsonNode body, String name) {

@@ -1,6 +1,8 @@
 package dev.instaclone.api.profile;
 
 import dev.instaclone.api.auth.User;
+import dev.instaclone.api.media.MediaProperties;
+import dev.instaclone.api.profile.ProfileDtos.ProfileResponse;
 import dev.instaclone.api.auth.UserRepository;
 import dev.instaclone.api.web.ApiProblem;
 import dev.instaclone.common.account.CredentialRules;
@@ -16,11 +18,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProfileService {
 
     private final UserRepository users;
+    private final MediaProperties media;
     private final Clock clock;
 
-    public ProfileService(UserRepository users, Clock clock) {
+    public ProfileService(UserRepository users, MediaProperties media, Clock clock) {
         this.users = users;
+        this.media = media;
         this.clock = clock;
+    }
+
+    public ProfileResponse toResponse(User user, boolean followedByMe) {
+        Long avatar = user.getAvatarMediaId();
+        return ProfileResponse.of(user, followedByMe, avatar == null ? null : media.publicUrl(avatar));
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileResponse ownProfile(long userId) {
+        return toResponse(users.findById(userId).orElseThrow(ApiProblem::invalidCredentials), false);
     }
 
     @Transactional(readOnly = true)
