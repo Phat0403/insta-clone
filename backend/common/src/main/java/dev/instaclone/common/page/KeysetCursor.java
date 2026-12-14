@@ -1,5 +1,6 @@
 package dev.instaclone.common.page;
 
+import com.github.f4b6a3.tsid.Tsid;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.regex.Matcher;
@@ -16,6 +17,11 @@ import java.util.regex.Pattern;
 public record KeysetCursor(long sortKey, long id) {
 
     private static final Pattern FORMAT = Pattern.compile("v1:(-?\\d{1,19}):(-?\\d{1,19})");
+
+    /** For lists ordered by a TSID: the id's own timestamp is the sort key. */
+    public static KeysetCursor ofTsid(long id) {
+        return new KeysetCursor(Tsid.from(id).getUnixMilliseconds(), id);
+    }
 
     public String encode() {
         String raw = "v1:" + sortKey + ":" + id;

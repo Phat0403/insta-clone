@@ -353,6 +353,145 @@
         }
       }
     },
+    "/api/v1/posts/{postId}/comments" : {
+      "get" : {
+        "tags" : [ "comment-controller" ],
+        "summary" : "A post's comments, newest first",
+        "operationId" : "list",
+        "parameters" : [ {
+          "name" : "postId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "description" : "nextCursor of the previous page",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "1 to 50, default 20",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One page",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentPage"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid cursor or limit",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such post",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "comment-controller" ],
+        "summary" : "Comment on a post",
+        "operationId" : "add",
+        "parameters" : [ {
+          "name" : "postId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddCommentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "The new comment",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Blank, or longer than 500 characters after trimming",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such post",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media/{mediaId}/confirm" : {
       "post" : {
         "tags" : [ "media-controller" ],
@@ -1192,6 +1331,56 @@
         },
         "security" : [ ]
       }
+    },
+    "/api/v1/comments/{commentId}" : {
+      "delete" : {
+        "tags" : [ "comment-controller" ],
+        "summary" : "Delete a comment you wrote, or one on your post",
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "name" : "commentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted"
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Neither your comment nor your post",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such comment",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -1333,7 +1522,7 @@
             "type" : "string"
           },
           "author" : {
-            "$ref" : "#/components/schemas/PostAuthor"
+            "$ref" : "#/components/schemas/UserSummary"
           },
           "caption" : {
             "type" : "string"
@@ -1355,11 +1544,27 @@
           "likedByMe" : {
             "type" : "boolean",
             "description" : "Whether the requesting user likes this post"
+          },
+          "commentCount" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         },
-        "required" : [ "author", "caption", "createdAt", "id", "likeCount", "likedByMe", "media" ]
+        "required" : [ "author", "caption", "commentCount", "createdAt", "id", "likeCount", "likedByMe", "media" ]
       },
-      "PostAuthor" : {
+      "PostMedia" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "url" ]
+      },
+      "UserSummary" : {
         "type" : "object",
         "properties" : {
           "id" : {
@@ -1377,17 +1582,38 @@
         },
         "required" : [ "avatarUrl", "displayName", "id", "username" ]
       },
-      "PostMedia" : {
+      "AddCommentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "text" : {
+            "type" : "string",
+            "description" : "1 to 500 characters after trimming"
+          }
+        },
+        "required" : [ "text" ]
+      },
+      "Comment" : {
         "type" : "object",
         "properties" : {
           "id" : {
             "type" : "string"
           },
-          "url" : {
+          "postId" : {
             "type" : "string"
+          },
+          "author" : {
+            "$ref" : "#/components/schemas/UserSummary"
+          },
+          "text" : {
+            "type" : "string",
+            "description" : "Plain text, trimmed; clients must not interpret it as markup"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         },
-        "required" : [ "id", "url" ]
+        "required" : [ "author", "createdAt", "id", "postId", "text" ]
       },
       "Media" : {
         "type" : "object",
@@ -1592,6 +1818,22 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/UserListItem"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ],
+            "description" : "null on the last page"
+          }
+        },
+        "required" : [ "items", "nextCursor" ]
+      },
+      "CommentPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Comment"
             }
           },
           "nextCursor" : {

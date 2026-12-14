@@ -60,6 +60,16 @@ public class ApiProblem extends RuntimeException {
                 "Only the author can delete this post.", List.of(), null);
     }
 
+    public static ApiProblem commentNotFound() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/comment-not-found", "Comment not found",
+                "This comment does not exist or was deleted.", List.of(), null);
+    }
+
+    public static ApiProblem cannotDeleteComment() {
+        return new ApiProblem(HttpStatus.FORBIDDEN, "/problems/cannot-delete-comment", "Not your comment",
+                "Only the comment's author or the post's author can delete it.", List.of(), null);
+    }
+
     public static ApiProblem mediaNotFound() {
         return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/media-not-found", "Media not found",
                 "No media item with this id belongs to you.", List.of(), null);

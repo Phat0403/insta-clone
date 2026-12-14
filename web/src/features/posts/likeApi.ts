@@ -1,17 +1,10 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiFetch, readJson } from "@/api/client";
 import type { components } from "@/api/schema";
-import { postKey, type Post } from "./postsApi";
+import { postKey, updateCachedPost, type Post } from "./postsApi";
 
 export type LikeResponse = components["schemas"]["LikeResponse"];
-
-/** Every cached copy of a post (the post page now; feed pages add their own queries here). */
-function updateCachedPost(queryClient: QueryClient, postId: string, update: (post: Post) => Post) {
-  queryClient.setQueriesData<Post>({ queryKey: postKey(postId) }, (post) =>
-    post ? update(post) : post,
-  );
-}
 
 /**
  * Like or unlike: sends the wanted state (PUT/DELETE are idempotent, so repeated clicks are safe),
