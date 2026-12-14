@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { apiFetch, readJson } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/auth/useAuth";
+import { feedKey } from "@/features/posts/postsApi";
 import { profileKey, type Profile } from "@/features/profile/profileApi";
 
 export type FollowResponse = components["schemas"]["FollowResponse"];
@@ -17,7 +18,7 @@ export async function setFollowing(username: string, follow: boolean): Promise<F
   );
 }
 
-/** After any follow change: the viewer's own following count and every follow list may be stale. */
+/** After any follow change: the viewer's following count, every follow list and the feed may be stale. */
 function useInvalidateAfterFollow() {
   const queryClient = useQueryClient();
   const { state } = useAuth();
@@ -26,6 +27,7 @@ function useInvalidateAfterFollow() {
       void queryClient.invalidateQueries({ queryKey: profileKey(state.user.username) });
     }
     void queryClient.invalidateQueries({ queryKey: ["follows"] });
+    void queryClient.invalidateQueries({ queryKey: feedKey });
   };
 }
 

@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 import { apiFetch, jsonBody, readJson, toApiError } from "@/api/client";
@@ -13,14 +14,19 @@ import { profileKey } from "@/features/profile/profileApi";
 export type Post = components["schemas"]["Post"];
 export type PostGridPage = components["schemas"]["PostGridPage"];
 export type CreatePostRequest = components["schemas"]["CreatePostRequest"];
+export type FeedPage = components["schemas"]["FeedPage"];
 
 export const MAX_POST_PHOTOS = 10;
 export const MAX_CAPTION = 2_200;
 
 export const postKey = (postId: string) => ["post", postId] as const;
 export const profilePostsKey = (username: string) => ["posts", username.toLowerCase()] as const;
+export const feedKey = ["feed"] as const;
 
-/** Updates every cached copy of a post (the post page now; feed pages add their own queries here). */
+/** Queries that hold a copy of the post: its own page and the home feed. */
+export const cachedPostKeys = (postId: string) => [postKey(postId), feedKey];
+
+/** Updates every cached copy of a post: the post page and any feed page showing it. */
 export function updateCachedPost(
   queryClient: QueryClient,
   postId: string,
@@ -28,6 +34,17 @@ export function updateCachedPost(
 ) {
   queryClient.setQueriesData<Post>({ queryKey: postKey(postId) }, (post) =>
     post ? update(post) : post,
+  );
+  queryClient.setQueriesData<InfiniteData<FeedPage, string | null>>(
+    { queryKey: feedKey },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) => (item.id === postId ? update(item) : item)),
+        })),
+      },
   );
 }
 
@@ -54,7 +71,7 @@ export function useProfilePosts(username: string) {
   });
 }
 
-/** After a create or delete: the author's grid and posts count are stale. */
+/** After a create or delete: the author's grid, posts count and feed are stale. */
 function useInvalidateOwnPosts() {
   const queryClient = useQueryClient();
   const { state } = useAuth();
@@ -63,6 +80,7 @@ function useInvalidateOwnPosts() {
       void queryClient.invalidateQueries({ queryKey: profilePostsKey(state.user.username) });
       void queryClient.invalidateQueries({ queryKey: profileKey(state.user.username) });
     }
+    void queryClient.invalidateQueries({ queryKey: feedKey });
   };
 }
 

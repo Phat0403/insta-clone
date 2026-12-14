@@ -79,7 +79,7 @@ public class PostController {
     public GridResponse grid(@PathVariable String username,
             @Parameter(description = "nextCursor of the previous page") @RequestParam(required = false) String cursor,
             @Parameter(description = "1 to 50, default 20") @RequestParam(required = false) Integer limit) {
-        PostService.GridPage page = posts.grid(username, KeysetCursor.decodeOrNull(cursor), PageSize.resolve(limit));
+        PostService.GridPage page = posts.grid(username, KeysetCursor.decodeTsidOrNull(cursor), PageSize.resolve(limit));
         return new GridResponse(page.items().stream()
                 .map(item -> new GridItemResponse(item.id(), item.thumbnailUrl(), item.mediaCount()))
                 .toList(), page.nextCursor());

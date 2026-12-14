@@ -3,7 +3,6 @@ package dev.instaclone.api.like;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.instaclone.api.ApiIntegrationTest;
-import dev.instaclone.common.id.IdGenerator;
 import dev.instaclone.common.test.Http;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -28,9 +27,6 @@ class LikeIT extends ApiIntegrationTest {
 
     @Autowired
     LikeService likes;
-
-    @Autowired
-    IdGenerator ids;
 
     @Test
     void likingAndUnlikingAreIdempotent() {
@@ -139,14 +135,6 @@ class LikeIT extends ApiIntegrationTest {
                 f.get();
             }
         }
-    }
-
-    private long insertUser() {
-        long id = ids.next();
-        String username = uniqueUsername();
-        jdbc.update("insert into users (id, username, email, password_hash, created_at, updated_at) "
-                + "values (?, ?, ?, 'x', now(), now())", id, username, username + "@example.com");
-        return id;
     }
 
     private String createPost(TestAccount author) {

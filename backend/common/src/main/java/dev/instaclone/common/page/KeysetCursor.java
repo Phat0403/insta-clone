@@ -46,6 +46,18 @@ public record KeysetCursor(long sortKey, long id) {
         }
     }
 
+    /**
+     * Like {@link #decodeOrNull}, for lists ordered by TSID: the sort key must be the id's own
+     * timestamp, as {@link #ofTsid} writes it, so a tampered or foreign cursor is rejected.
+     */
+    public static KeysetCursor decodeTsidOrNull(String cursor) {
+        KeysetCursor decoded = decodeOrNull(cursor);
+        if (decoded != null && decoded.sortKey() != Tsid.from(decoded.id()).getUnixMilliseconds()) {
+            throw invalid();
+        }
+        return decoded;
+    }
+
     private static InvalidPageException invalid() {
         return new InvalidPageException(InvalidPageException.Kind.CURSOR, "The cursor is not valid. Start from the first page.");
     }

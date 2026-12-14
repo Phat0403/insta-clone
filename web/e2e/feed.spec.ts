@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test";
+import { PASSWORD, publishPost, signupViaApi } from "./support";
+
+test("follow someone, see their post in the feed, like it there", async ({ page, request }) => {
+  const suffix = Date.now().toString(36);
+  const bob = `fb_${suffix}`;
+  const ana = `fa_${suffix}`;
+  await publishPost(request, await signupViaApi(request, bob), `Hello from ${bob}`);
+
+  await page.goto("/signup");
+  await page.getByLabel("Email").fill(`${ana}@example.com`);
+  await page.getByLabel("Username").fill(ana);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page.getByRole("heading", { name: `Welcome, ${ana}` })).toBeVisible();
+  await expect(page.getByText("Your feed is empty.")).toBeVisible();
+
+  await page.goto(`/${bob}`);
+  await page.getByRole("button", { name: "Follow" }).click();
+  await expect(page.getByRole("button", { name: "Following" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Home" }).first().click();
+  const card = page.getByRole("article", { name: `Post by ${bob}` });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText(`Hello from ${bob}`);
+  await expect
+    .poll(() =>
+      card
+        .getByRole("img", { name: `Photo 1 of 1 by ${bob}` })
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(160);
+
+  const like = card.getByRole("button", { name: "Like" });
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByTestId("like-count")).toHaveText("1 like");
+  await page.reload();
+  await expect(
+    page.getByRole("article", { name: `Post by ${bob}` }).getByTestId("like-count"),
+  ).toHaveText("1 like");
+});

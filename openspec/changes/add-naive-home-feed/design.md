@@ -75,6 +75,13 @@ with a link to create a first post. After creating a post or following/unfollowi
 Images use `loading="lazy"` and fixed square-ish containers (`aspect-ratio: 4/5`, `object-cover`) since Tier 1 has no
 width/height metadata.
 
+### D7. Implementation notes
+- **Query changed from D1.** The `author_id IN (followees UNION ALL me)` form (and the equivalent `JOIN`) is planned by Postgres 18 as a nested-loop semi-join that compares every recent post with every followee: 4.7 s per page for a reader with 2,000 follows on a 60,000-post dataset. The feed uses a per-author top-N instead (`CROSS JOIN LATERAL (... WHERE author_id = a.id ORDER BY id DESC LIMIT :fetch)`), 1.2 ms at 50 follows and 52 ms at 2,000. It is still plain fan-out on read whose cost grows with follow count, so the baseline stays honest without a pathological plan. Plans and numbers: `docs/architecture/feed.md`.
+- Page size follows the shared rule (1 to 50, otherwise 400) like every other list; the "Page size capped" scenario was changed from clamping accordingly.
+- `feed.read` is recorded through the Micrometer Observation API (`strategy=naive` low-cardinality tag, item count as a high-cardinality value); with tracing (observability change) the same observation becomes a span. Error outcome comes from the observation's `error` tag rather than a separate `outcome` tag.
+- TSID cursors are decoded with `KeysetCursor.decodeTsidOrNull`, which rejects a sort key that differs from the id's timestamp; the profile grid and comments use it too.
+- Web: the feed replaced the placeholder home page; the empty state keeps the "Welcome, <username>" heading. `PostCard`, `Carousel` and `PostAuthorHeader` are shared with the post page; liking and commenting update every cached copy of a post (post page and feed pages).
+
 ## Risks / Trade-offs
 
 - [Feed latency grows with follow count and post volume (scan/merge over many authors)] -> intended: that is the
