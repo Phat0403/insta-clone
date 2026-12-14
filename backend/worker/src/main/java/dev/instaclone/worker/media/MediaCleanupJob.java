@@ -1,5 +1,6 @@
 package dev.instaclone.worker.media;
 
+import dev.instaclone.common.storage.MediaKeys;
 import dev.instaclone.common.storage.StorageProperties;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -67,8 +68,14 @@ public class MediaCleanupJob {
                 break;
             }
             // Deleting a missing object is not an error in S3, so a retry after a crash is fine.
-            List<ObjectIdentifier> objects = batch.stream().map(o -> ObjectIdentifier.builder().key(o.objectKey()).build()).toList();
-            s3.deleteObjects(request -> request.bucket(storage.bucket()).delete(d -> d.objects(objects).quiet(true)));
+            // Shared pool images (synthetic data) stay: other rows still point at them.
+            List<ObjectIdentifier> objects = batch.stream()
+                    .filter(o -> !MediaKeys.isShared(o.objectKey()))
+                    .map(o -> ObjectIdentifier.builder().key(o.objectKey()).build())
+                    .toList();
+            if (!objects.isEmpty()) {
+                s3.deleteObjects(request -> request.bucket(storage.bucket()).delete(d -> d.objects(objects).quiet(true)));
+            }
             int rows = jdbc.sql("""
                     DELETE FROM media
                     WHERE id IN (:ids) AND attached_at IS NULL AND coalesce(detached_at, created_at) < :cutoff""")

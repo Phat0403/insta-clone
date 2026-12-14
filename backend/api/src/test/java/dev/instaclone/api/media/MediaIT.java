@@ -1,5 +1,6 @@
 package dev.instaclone.api.media;
 
+import dev.instaclone.common.storage.MediaKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

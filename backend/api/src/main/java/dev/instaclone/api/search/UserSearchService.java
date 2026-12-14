@@ -20,10 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserSearchService {
 
     static final String SEARCH_SQL = """
-            SELECT id, username, display_name, avatar_media_id, follower_count
-            FROM users
-            WHERE username >= :q AND username < :q || '~'
-            ORDER BY (username = :q) DESC, follower_count DESC, username ASC
+            SELECT u.id, u.username, u.display_name, m.object_key AS avatar_key, u.follower_count
+            FROM users u LEFT JOIN media m ON m.id = u.avatar_media_id
+            WHERE u.username >= :q AND u.username < :q || '~'
+            ORDER BY (u.username = :q) DESC, u.follower_count DESC, u.username ASC
             LIMIT :limit""";
 
     private final JdbcClient jdbc;
@@ -49,12 +49,9 @@ public class UserSearchService {
         return jdbc.sql(SEARCH_SQL)
                 .param("q", query)
                 .param("limit", UserSearchRules.limitOrDefault(rawLimit))
-                .query((rs, i) -> {
-                    Long avatar = (Long) rs.getObject("avatar_media_id");
-                    return new UserSearchResult(Long.toString(rs.getLong("id")), rs.getString("username"),
-                            rs.getString("display_name"), avatar == null ? null : media.publicUrl(avatar),
-                            rs.getLong("follower_count"));
-                })
+                .query((rs, i) -> new UserSearchResult(Long.toString(rs.getLong("id")), rs.getString("username"),
+                        rs.getString("display_name"), media.publicUrlOrNull(rs.getString("avatar_key")),
+                        rs.getLong("follower_count")))
                 .list();
     }
 }

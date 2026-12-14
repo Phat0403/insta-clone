@@ -96,6 +96,19 @@ class MediaCleanupJobIT {
     }
 
     @Test
+    void keepsSharedPoolObjectsWhenTheirRowsGo() {
+        S3.putObject(request -> request.bucket(SharedMinio.BUCKET).key("originals/pool/abc.jpg"), RequestBody.fromString("img"));
+        for (long id : List.of(401L, 402L)) {
+            jdbc.update("insert into media (id, owner_id, status, content_type, declared_size, object_key, created_at) "
+                    + "values (?, 1, 'UPLOADED', 'image/jpeg', 3, 'originals/pool/abc.jpg', now() - interval '2 days')", id);
+        }
+
+        assertThat(job.purge()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from media", Integer.class)).isZero();
+        assertThat(objectKeys()).containsExactly("originals/pool/abc.jpg");
+    }
+
+    @Test
     void worksThroughMoreThanOneBatch() {
         for (int i = 0; i < MediaCleanupJob.BATCH_SIZE + 20; i++) {
             media(1_000 + i, "PENDING", "now() - interval '2 days'", null, null);

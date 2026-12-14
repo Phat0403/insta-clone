@@ -63,5 +63,17 @@ cd backend
 ```
 
 The test prints `user-search benchmark: ... p50=..., p95=...` and the plan, and fails if p95 is
-100 ms or more or the plan does not use `uq_users_username`. Re-check with the synthetic dataset
-once `add-synthetic-data-generator` lands.
+100 ms or more or the plan does not use `uq_users_username`.
+
+## Re-check on the synthetic dataset
+
+On the default synthetic dataset (`docs/benchmarks/dataset.md`: 100,000 users with `first.last<n>`
+usernames, the largest 2-character prefix holding about 3,400 users), the median of four requests
+per prefix through the running api (HTTP, token check and JSON included) was 16-44 ms for
+2-character prefixes (`an`, `be`, `ch`, `di`, `em`, `ng`, `no`, `ph`, `tr`) and about 23 ms for
+3-character ones.
+
+The generator's first version named every user `syn_<n>`, so `sy` matched all 100,000 users and
+took about 130 ms end to end: the broad-prefix case of the design (D4). Real usernames do not
+share one prefix, so the generator now produces realistic ones; the D4 fallbacks (rank only the
+first 2,000 matches, or require 3 characters) remain available if real data ever looks like that.

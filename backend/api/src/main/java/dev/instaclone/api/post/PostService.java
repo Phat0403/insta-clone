@@ -101,7 +101,8 @@ public class PostService {
         String after = cursor == null ? "" : " AND p.id < :after";
         JdbcClient.StatementSpec statement = jdbc.sql("""
                 SELECT p.id,
-                       (SELECT pm.media_id FROM post_media pm WHERE pm.post_id = p.id AND pm.position = 0) AS first_media,
+                       (SELECT m.object_key FROM post_media pm JOIN media m ON m.id = pm.media_id
+                        WHERE pm.post_id = p.id AND pm.position = 0) AS first_key,
                        (SELECT count(*) FROM post_media pm WHERE pm.post_id = p.id) AS media_count
                 FROM posts p
                 WHERE p.author_id = :author%s
@@ -113,7 +114,7 @@ public class PostService {
             statement = statement.param("after", cursor.id());
         }
         List<GridItem> rows = statement.query((rs, i) -> new GridItem(Long.toString(rs.getLong("id")),
-                media.publicUrl(rs.getLong("first_media")), rs.getInt("media_count"))).list();
+                media.publicUrl(rs.getString("first_key")), rs.getInt("media_count"))).list();
         boolean hasMore = rows.size() > limit;
         List<GridItem> items = hasMore ? rows.subList(0, limit) : rows;
         String next = hasMore ? KeysetCursor.ofTsid(Long.parseLong(items.getLast().id())).encode() : null;

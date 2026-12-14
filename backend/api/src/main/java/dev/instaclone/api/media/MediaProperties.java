@@ -19,8 +19,13 @@ public record MediaProperties(String publicBaseUrl, Duration uploadUrlTtl, long 
         allowedTypes = List.copyOf(allowedTypes);
     }
 
-    /** Public URL of an uploaded original. Keys contain only the opaque media id. */
-    public String publicUrl(long mediaId) {
-        return publicBaseUrl + "/" + MediaKeys.original(mediaId);
+    /** Public URL of a stored image: always built from the row's {@code object_key}. */
+    public String publicUrl(String objectKey) {
+        return publicBaseUrl + "/" + objectKey;
+    }
+
+    /** Public URL, or null when there is no image (e.g. no avatar). */
+    public String publicUrlOrNull(String objectKey) {
+        return objectKey == null ? null : publicUrl(objectKey);
     }
 }

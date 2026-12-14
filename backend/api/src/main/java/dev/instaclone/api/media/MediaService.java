@@ -1,5 +1,6 @@
 package dev.instaclone.api.media;
 
+import dev.instaclone.common.storage.MediaKeys;
 import dev.instaclone.api.ratelimit.RateLimiter;
 import dev.instaclone.api.web.ApiProblem;
 import dev.instaclone.common.account.FieldError;
@@ -209,7 +210,7 @@ public class MediaService {
     }
 
     private MediaItem item(Row row) {
-        return new MediaItem(row.id(), row.status(), row.contentType(), row.sizeBytes(), media.publicUrl(row.id()));
+        return new MediaItem(row.id(), row.status(), row.contentType(), row.sizeBytes(), media.publicUrl(row.objectKey()));
     }
 
     /** {@code content-type} -> {@code Content-Type}, the spelling clients copy into their request. */
