@@ -19,7 +19,8 @@ import org.springframework.stereotype.Component;
  * enqueues it). Delivers the post to its followers' timelines first, then records the timers, so a
  * failed delivery records nothing and the retry that succeeds records each timer once:
  * {@code posts.upload_to_visible} (create to published) and {@code feed.publish_to_timeline}
- * (published to delivered). A post deleted or not published by now is skipped.
+ * (published to delivered). A post deleted or not published by now is skipped. Whether the author
+ * is a pull author is read here, at delivery time, so a reclassification applies to the next post.
  */
 @Component
 public class PostPublishedHandler implements JobHandler<MediaJobs.PostPublished> {
@@ -58,13 +59,16 @@ public class PostPublishedHandler implements JobHandler<MediaJobs.PostPublished>
 
     @Override
     public void handle(JobContext context, MediaJobs.PostPublished payload) {
-        jdbc.sql("SELECT author_id, created_at, published_at FROM posts WHERE id = :id AND status = 'PUBLISHED'")
+        jdbc.sql("""
+                SELECT p.author_id, p.created_at, p.published_at, u.pull_author
+                FROM posts p JOIN users u ON u.id = p.author_id
+                WHERE p.id = :id AND p.status = 'PUBLISHED'""")
                 .param("id", payload.postId())
                 .query((rs, i) -> new Published(rs.getLong("author_id"), rs.getTimestamp("created_at").toInstant(),
-                        rs.getTimestamp("published_at").toInstant()))
+                        rs.getTimestamp("published_at").toInstant(), rs.getBoolean("pull_author")))
                 .optional()
                 .ifPresent(post -> {
-                    int delivered = fanout.deliver(payload.postId(), post.authorId());
+                    int delivered = fanout.deliver(payload.postId(), post.authorId(), post.pullAuthor());
                     Duration visible = Duration.between(post.createdAt(), post.publishedAt());
                     uploadToVisible.record(visible);
                     publishToTimeline.record(Duration.between(post.publishedAt(), clock.instant()));
@@ -73,6 +77,6 @@ public class PostPublishedHandler implements JobHandler<MediaJobs.PostPublished>
                 });
     }
 
-    private record Published(long authorId, Instant createdAt, Instant publishedAt) {
+    private record Published(long authorId, Instant createdAt, Instant publishedAt, boolean pullAuthor) {
     }
 }

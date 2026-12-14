@@ -19,9 +19,12 @@ import org.springframework.stereotype.Component;
  * stored zero-padded: lexicographic order is then numeric order, and
  * {@code (score desc, id desc)} matches {@code ORDER BY id DESC}.
  *
- * <p>A sentinel member {@code ~} at score {@code -inf} marks a timeline that is being rebuilt.
- * Fan-out then sees the key and inserts; the sentinel itself is never returned and is the first
- * member trimmed once the set is full.
+ * <p>A sentinel member {@code ~} at score {@code -inf} marks a set that is being rebuilt. Inserts
+ * then see the key; the sentinel itself is never returned and is the first member trimmed once
+ * the set is full, so a sentinel still present means nothing was ever trimmed since the rebuild.
+ *
+ * <p>The same sorted-set operations serve the high-follower authors' recent-post sets
+ * ({@link AuthorPostsStore}), which have no TTL; they take a key here.
  */
 @Component
 public class TimelineStore {
@@ -32,8 +35,8 @@ public class TimelineStore {
     public static final String SENTINEL = "~";
 
     /**
-     * Insert only when the timeline exists. Trim to {@link #CAP} highest scores. Does not touch
-     * the TTL: a delivery must not keep an inactive user's timeline alive.
+     * Insert only when the set exists. Trim to {@link #CAP} highest scores. Does not touch the
+     * TTL: a delivery must not keep an inactive user's timeline alive.
      */
     private static final RedisScript<Long> INSERT_IF_EXISTS = RedisScript.of("""
             if redis.call('EXISTS', KEYS[1]) == 0 then
@@ -60,12 +63,11 @@ public class TimelineStore {
             return written
             """, Long.class);
 
-    /** Many posts into one existing timeline (follow backfill); nothing when the key is missing. */
+    /** Many posts into one existing set (follow backfill); nothing when the key is missing. */
     private static final RedisScript<Long> INSERT_MANY_IF_EXISTS = RedisScript.of("""
             if redis.call('EXISTS', KEYS[1]) == 0 then
               return 0
             end
-            local trimStop = ARGV[1]
             local zargs = {}
             for i = 2, #ARGV do
               zargs[#zargs + 1] = ARGV[i]
@@ -73,29 +75,28 @@ public class TimelineStore {
             if #zargs > 0 then
               redis.call('ZADD', KEYS[1], unpack(zargs))
             end
-            redis.call('ZREMRANGEBYRANK', KEYS[1], '0', trimStop)
+            redis.call('ZREMRANGEBYRANK', KEYS[1], '0', ARGV[1])
             return 1
             """, Long.class);
 
     /**
-     * One window of the set, highest score first, and a TTL refresh. The (score, id) tie-break is
-     * applied in Java: a post id does not fit in a Lua number.
+     * One window of the set at or below a score, highest first, from an offset; refreshes the TTL
+     * when {@code ARGV[4]} is positive. The (score, id) tie-break against the cursor is applied
+     * in Java: a post id does not fit in a Lua number.
      */
     private static final RedisScript<List> SLICE = RedisScript.of("""
-            local rows = redis.call('ZREVRANGEBYSCORE', KEYS[1], ARGV[1], '-inf', 'WITHSCORES', 'LIMIT', '0', ARGV[2])
-            if redis.call('EXISTS', KEYS[1]) == 1 then
-              redis.call('EXPIRE', KEYS[1], ARGV[3])
+            local rows = redis.call('ZREVRANGEBYSCORE', KEYS[1], ARGV[1], '-inf', 'WITHSCORES', 'LIMIT', ARGV[2], ARGV[3])
+            if tonumber(ARGV[4]) > 0 and redis.call('EXISTS', KEYS[1]) == 1 then
+              redis.call('EXPIRE', KEYS[1], ARGV[4])
             end
             return rows
             """, List.class);
 
     /**
-     * {@code ARGV}: ttl seconds, trim stop rank, then score/member pairs. Creates the key if
-     * needed (rebuild writes into the sentinel key).
+     * {@code ARGV}: ttl seconds (0 = none), trim stop rank, then score/member pairs. Creates the
+     * key if needed (a rebuild writes into the sentinel key).
      */
     private static final RedisScript<Long> BULK_ADD = RedisScript.of("""
-            local ttl = ARGV[1]
-            local trimStop = ARGV[2]
             if #ARGV > 2 then
               local zargs = {}
               for i = 3, #ARGV do
@@ -103,8 +104,10 @@ public class TimelineStore {
               end
               redis.call('ZADD', KEYS[1], unpack(zargs))
             end
-            redis.call('ZREMRANGEBYRANK', KEYS[1], '0', trimStop)
-            redis.call('EXPIRE', KEYS[1], ttl)
+            redis.call('ZREMRANGEBYRANK', KEYS[1], '0', ARGV[2])
+            if tonumber(ARGV[1]) > 0 then
+              redis.call('EXPIRE', KEYS[1], ARGV[1])
+            end
             return redis.call('ZCARD', KEYS[1])
             """, Long.class);
 
@@ -123,9 +126,7 @@ public class TimelineStore {
      * absent (the insert is skipped and the key is not created).
      */
     public boolean insertIfExists(long userId, long postId) {
-        Long wrote = redis.execute(INSERT_IF_EXISTS, List.of(key(userId)),
-                Long.toString(PostIds.epochMillis(postId)), member(postId), trimStop());
-        return wrote != null && wrote == 1L;
+        return insertIfExistsAt(key(userId), postId);
     }
 
     /** Fan-out: {@code postId} into every existing timeline among {@code userIds}; returns how many. */
@@ -151,7 +152,7 @@ public class TimelineStore {
     }
 
     public boolean exists(long userId) {
-        return Boolean.TRUE.equals(redis.hasKey(key(userId)));
+        return existsAt(key(userId));
     }
 
     public void delete(long userId) {
@@ -160,27 +161,16 @@ public class TimelineStore {
 
     /** Creates the key with the sentinel so later inserts are no longer skipped. */
     public void createSentinel(long userId) {
-        redis.opsForZSet().add(key(userId), SENTINEL, Double.NEGATIVE_INFINITY);
+        createSentinelAt(key(userId));
     }
 
     /** Adds posts (set semantics), trims to {@link #CAP} and sets the activity TTL. */
     public void bulkAdd(long userId, List<Long> postIds) {
-        List<String> args = new ArrayList<>(2 + postIds.size() * 2);
-        args.add(Long.toString(TTL.toSeconds()));
-        args.add(trimStop());
-        for (long postId : postIds) {
-            args.add(Long.toString(PostIds.epochMillis(postId)));
-            args.add(member(postId));
-        }
-        redis.execute(BULK_ADD, List.of(key(userId)), args.toArray());
+        bulkAddAt(key(userId), postIds, TTL);
     }
 
     public void remove(long userId, Collection<Long> postIds) {
-        if (postIds.isEmpty()) {
-            return;
-        }
-        String[] members = postIds.stream().map(TimelineStore::member).toArray(String[]::new);
-        redis.opsForZSet().remove(key(userId), (Object[]) members);
+        removeAt(key(userId), postIds);
     }
 
     /**
@@ -188,52 +178,86 @@ public class TimelineStore {
      * highest score then highest id first. Refreshes the TTL. The sentinel is never included.
      */
     public List<Entry> slice(long userId, KeysetCursor cursor, int limit) {
-        List<Entry> out = new ArrayList<>(limit);
-        String maxArg = cursor == null ? "+inf" : Long.toString(cursor.sortKey());
-        Long skipScore = cursor == null ? null : cursor.sortKey();
-        Long skipId = cursor == null ? null : cursor.id();
-        int fetch = Math.max(limit * 2, 16);
-        for (int round = 0; out.size() < limit && round < 8; round++) {
-            List<String> flat = flat(redis.execute(SLICE, List.of(key(userId)),
-                    maxArg, Integer.toString(fetch), Long.toString(TTL.toSeconds())));
-            if (flat.isEmpty()) {
-                break;
-            }
-            String lastMember = null;
-            String lastScoreRaw = null;
-            boolean accepted = false;
-            for (int i = 0; i < flat.size() && out.size() < limit; i += 2) {
-                lastMember = flat.get(i);
-                lastScoreRaw = flat.get(i + 1);
-                if (SENTINEL.equals(lastMember)) {
-                    continue;
-                }
-                long id = Long.parseLong(lastMember);
-                long score = scoreOf(lastScoreRaw);
-                if (skipScore != null && score == skipScore && id >= skipId) {
-                    continue;
-                }
-                out.add(new Entry(id, score));
-                accepted = true;
-            }
-            if (flat.size() / 2 < fetch || lastMember == null || SENTINEL.equals(lastMember)) {
-                break;
-            }
-            if (!accepted) {
-                // The window was only rows already passed. Step strictly below that score.
-                maxArg = "(" + lastScoreRaw;
-                skipScore = null;
-                skipId = null;
-            } else {
-                maxArg = lastScoreRaw;
-                skipScore = scoreOf(lastScoreRaw);
-                skipId = Long.parseLong(lastMember);
-            }
-        }
-        return out;
+        return sliceAt(key(userId), cursor, limit, TTL);
     }
 
     public record Entry(long postId, long score) {
+    }
+
+    boolean insertIfExistsAt(String key, long postId) {
+        Long wrote = redis.execute(INSERT_IF_EXISTS, List.of(key),
+                Long.toString(PostIds.epochMillis(postId)), member(postId), trimStop());
+        return wrote != null && wrote == 1L;
+    }
+
+    void deleteAt(String key) {
+        redis.delete(key);
+    }
+
+    boolean existsAt(String key) {
+        return Boolean.TRUE.equals(redis.hasKey(key));
+    }
+
+    boolean hasSentinelAt(String key) {
+        return redis.opsForZSet().score(key, SENTINEL) != null;
+    }
+
+    void createSentinelAt(String key) {
+        redis.opsForZSet().add(key, SENTINEL, Double.NEGATIVE_INFINITY);
+    }
+
+    /** {@code ttl} null: no expiry. */
+    void bulkAddAt(String key, List<Long> postIds, Duration ttl) {
+        List<String> args = new ArrayList<>(2 + postIds.size() * 2);
+        args.add(ttl == null ? "0" : Long.toString(ttl.toSeconds()));
+        args.add(trimStop());
+        for (long postId : postIds) {
+            args.add(Long.toString(PostIds.epochMillis(postId)));
+            args.add(member(postId));
+        }
+        redis.execute(BULK_ADD, List.of(key), args.toArray());
+    }
+
+    void removeAt(String key, Collection<Long> postIds) {
+        if (postIds.isEmpty()) {
+            return;
+        }
+        String[] members = postIds.stream().map(TimelineStore::member).toArray(String[]::new);
+        redis.opsForZSet().remove(key, (Object[]) members);
+    }
+
+    /**
+     * Windows start at the cursor's score (inclusive) and move down by offset, so rows that share
+     * the cursor's millisecond are never skipped: those at or above the cursor id are dropped in
+     * Java, the rest are kept. {@code ttl} null: no refresh.
+     */
+    List<Entry> sliceAt(String key, KeysetCursor cursor, int limit, Duration ttl) {
+        List<Entry> out = new ArrayList<>(limit);
+        String max = cursor == null ? "+inf" : Long.toString(cursor.sortKey());
+        String ttlArg = ttl == null ? "0" : Long.toString(ttl.toSeconds());
+        int fetch = Math.max(limit * 2, 16);
+        int offset = 0;
+        while (out.size() < limit) {
+            List<String> flat = flat(redis.execute(SLICE, List.of(key), max, Integer.toString(offset),
+                    Integer.toString(fetch), ttlArg));
+            for (int i = 0; i < flat.size() && out.size() < limit; i += 2) {
+                String member = flat.get(i);
+                if (SENTINEL.equals(member)) {
+                    continue;
+                }
+                long id = Long.parseLong(member);
+                long score = (long) Double.parseDouble(flat.get(i + 1));
+                if (cursor != null && score == cursor.sortKey() && id >= cursor.id()) {
+                    continue;
+                }
+                out.add(new Entry(id, score));
+            }
+            if (flat.size() / 2 < fetch) {
+                break;
+            }
+            offset += fetch;
+        }
+        return out;
     }
 
     /** 20 digits, so equal scores sort numerically rather than as raw decimal strings. */
@@ -244,10 +268,6 @@ public class TimelineStore {
     /** Rank stop that keeps the {@link #CAP} highest-scored members. */
     private static String trimStop() {
         return Integer.toString(-(CAP + 1));
-    }
-
-    private static long scoreOf(String raw) {
-        return (long) Double.parseDouble(raw);
     }
 
     private static List<String> flat(List<?> rows) {

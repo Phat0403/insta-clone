@@ -1,5 +1,6 @@
 package dev.instaclone.api.follow;
 
+import dev.instaclone.api.feed.PullAuthors;
 import dev.instaclone.api.web.ApiProblem;
 import dev.instaclone.common.account.CredentialRules;
 import dev.instaclone.common.feed.FeedJobs;
@@ -16,6 +17,8 @@ import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Follow graph writes and reads with plain SQL, because the important parts are SQL: lock order,
@@ -24,17 +27,20 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Counter invariant: {@code follower_count} / {@code following_count} change only in the same
  * transaction that actually inserted or deleted a {@code follows} row, so repeats and retries
  * never double count. The same transaction enqueues {@code feed.backfill}, which puts the
- * followee's recent posts into the follower's home timeline.
+ * followee's recent posts into the follower's home timeline. After either change commits, the
+ * follower's cached set of followed pull authors is dropped, so the next feed read sees it.
  */
 @Service
 public class FollowService {
 
     private final JdbcClient jdbc;
     private final JobQueue jobs;
+    private final PullAuthors pullAuthors;
 
-    public FollowService(JdbcClient jdbc, JobQueue jobs) {
+    public FollowService(JdbcClient jdbc, JobQueue jobs, PullAuthors pullAuthors) {
         this.jdbc = jdbc;
         this.jobs = jobs;
+        this.pullAuthors = pullAuthors;
     }
 
     @Transactional
@@ -53,6 +59,7 @@ public class FollowService {
         if (inserted == 1) {
             adjustCounts(viewerId, targetId, 1);
             jobs.enqueue(FeedJobs.BACKFILL, new FeedJobs.Backfill(viewerId, targetId));
+            forgetPullAuthorsAfterCommit(viewerId);
         }
         return new FollowState(true, followerCount(targetId));
     }
@@ -70,6 +77,7 @@ public class FollowService {
                 .update();
         if (deleted == 1) {
             adjustCounts(viewerId, targetId, -1);
+            forgetPullAuthorsAfterCommit(viewerId);
         }
         return new FollowState(false, followerCount(targetId));
     }
@@ -161,6 +169,23 @@ public class FollowService {
                 .param("b", b)
                 .query(Long.class)
                 .list();
+    }
+
+    /**
+     * After commit, so a read in between cannot cache the old set again. A Valkey failure only
+     * delays the change by the cache's 60 s.
+     */
+    private void forgetPullAuthorsAfterCommit(long followerId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    pullAuthors.forget(followerId);
+                } catch (RuntimeException ignored) {
+                    // The entry expires on its own.
+                }
+            }
+        });
     }
 
     private void adjustCounts(long followerId, long followeeId, int delta) {

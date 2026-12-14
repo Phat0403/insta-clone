@@ -230,8 +230,39 @@ flowchart LR
 - **Strategy switch.** `app.feed.strategy=naive` serves every read from Postgres while publishing
   keeps filling timelines, so switching back needs no warm-up.
 
+### High-follower authors (pull-merge)
+
+Fan-out cost grows with the author's follower count, so authors with at least
+`app.feed.celebrity-threshold` followers (default 10,000) are **pull authors**: their posts are
+not fanned out. Readers merge their recent posts in at read time.
+
+- **Classification.** The worker sets `users.pull_author` every `app.feed.reclassify-interval`
+  (default 5 minutes): promoted at the threshold, demoted only below 90% of it, so an author
+  hovering around 10,000 changes mode once. The follow transaction does no extra work.
+- **Write side.** A pull author's post goes into their own timeline and into `ap:<authorId>`, a
+  sorted set like a timeline (cap 300, no TTL). Fan-out records it under `feed.fanout.skipped`
+  and writes no follower entries.
+- **Read side.** The reader's followed pull authors are looked up once and cached for 60 s in
+  `pf:<readerId>` (dropped when that reader follows or unfollows, so a new follow shows on the next
+  read). The page is a k-way merge of `tl:<reader>` and each `ap:<author>`, read with the same strict
+  "after the cursor" predicate and the same order, deduplicated by post id. Only entries at or
+  above the newest "last entry" of a source that may hold more (or a cache that ran out) are
+  taken, so the merge never skips anything; below that, the next window or the naive query
+  continues. An `ap:` set rebuilt from fewer than 300 posts keeps its sentinel and is then known to
+  be complete. A reader following more than 100 pull authors gets their candidates from one
+  Postgres query instead.
+- **Cursor.** Unchanged (`v1:<millis>:<id>`): every source uses the same total order, so the
+  concatenated pages are the order-preserving union. A post published after page 1 sorts above
+  it and appears on the next refresh, never inside later pages.
+- **Crossings.** Upward: posts pushed earlier stay in timelines and are deduplicated against
+  `ap:`. Downward: the demotion enqueues `feed.backfill_author`, which pushes the author's 20 newest
+  posts to followers' timelines and deletes `ap:`; until it runs (seconds), older posts of that
+  author can be briefly missing from cached pages. Later posts are fanned out normally.
+
 Metrics: `feed.read{strategy}`, `feed.timeline.reads{result=hit|miss}`, `feed.timeline.rebuild`,
 `feed.timeline.fallback`, `feed.lazy.cleanup`, `feed.fanout.entries`, `feed.publish_to_timeline`
 (timer), and the observation timers `feed.fanout`, `feed.backfill`, `feed.timeline.read`,
-`feed.hydrate`, `feed.deep_page`. Spans carry the same names; one trace runs from create-post
-through `job post.process-media` and `job post.published` to `feed.fanout`.
+`feed.hydrate`, `feed.deep_page`; for pull authors `feed.fanout.skipped`, `feed.pull_authors`
+(gauge), `feed.pull_authors_per_read`, `feed.reclassify.changes{change}` and the timers
+`feed.merge`, `feed.reclassify`, `feed.backfill_author`. Spans carry the same names; one trace
+runs from create-post through `job post.process-media` and `job post.published` to `feed.fanout`.

@@ -2,6 +2,7 @@ package dev.instaclone.worker.feed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.instaclone.common.feed.AuthorPostsStore;
 import dev.instaclone.common.feed.FeedJobs;
 import dev.instaclone.common.feed.TimelineStore;
 import dev.instaclone.common.id.IdGenerator;
@@ -10,6 +11,7 @@ import dev.instaclone.common.media.PostPublisher;
 import dev.instaclone.worker.jobs.JobsIntegrationTest;
 import dev.instaclone.worker.media.PostPublishedHandler;
 import io.micrometer.observation.ObservationRegistry;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -113,8 +115,8 @@ class FanoutIT extends JobsIntegrationTest {
                 return super.insertIntoExisting(userIds, postId);
             }
         };
-        PostPublishedHandler handler = new PostPublishedHandler(jdbcClient,
-                new TimelineFanout(jdbcClient, flaky, observations, meters, 2), clock, meters);
+        PostPublishedHandler handler = new PostPublishedHandler(jdbcClient, new TimelineFanout(jdbcClient, flaky,
+                new AuthorPostsStore(flaky), observations, meters, new FeedWorkerProperties(2, null, null)), clock, meters);
         double deliveredBefore = timerCount("feed.publish_to_timeline");
         startRunner("fanout-retry", handler);
 
@@ -217,12 +219,17 @@ class FanoutIT extends JobsIntegrationTest {
         jdbc.update("UPDATE users SET follower_count = follower_count + 1 WHERE id = ?", followee);
     }
 
-    /** A post without media; a PUBLISHED one is counted in post_count like the publisher does. */
+    /**
+     * A post without media; a PUBLISHED one is counted in post_count like the publisher does.
+     * Times come from the application clock, as the publisher writes them: the database
+     * container's clock can run ahead of it, which would make delivery timers negative.
+     */
     private long insertPost(long author, String status) {
         long id = ids.next();
+        Timestamp now = Timestamp.from(clock.instant());
         jdbc.update("INSERT INTO posts (id, author_id, caption, created_at, status, published_at) "
-                        + "VALUES (?, ?, '', now(), ?, CASE WHEN ? = 'PUBLISHED' THEN now() END)",
-                id, author, status, status);
+                        + "VALUES (?, ?, '', ?, ?, CASE WHEN ? = 'PUBLISHED' THEN ?::timestamptz END)",
+                id, author, now, status, status, now);
         if ("PUBLISHED".equals(status)) {
             jdbc.update("UPDATE users SET post_count = post_count + 1 WHERE id = ?", author);
         }

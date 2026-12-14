@@ -41,7 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
         "app.jobs.shutdown-grace=5s",
         // Driven by hand in tests.
         "app.jobs.sweep-interval=1h",
-        "app.jobs.metrics-interval=1h"})
+        "app.jobs.metrics-interval=1h",
+        "app.feed.reclassify-interval=1h"})
 @ImportTestcontainers({SharedPostgres.class, SharedValkey.class})
 @Import(JobsIntegrationTest.Spans.class)
 public abstract class JobsIntegrationTest {

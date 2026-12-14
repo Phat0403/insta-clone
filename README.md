@@ -20,7 +20,8 @@ transactional job queue in Postgres: [`docs/architecture/job-queue.md`](docs/arc
 Post photos are processed in the background (type check, metadata stripping, WebP sizes,
 blurhash) before others see them: [`docs/architecture/media.md`](docs/architecture/media.md).
 The home feed reads precomputed per-user timelines from Valkey (fan-out on write), rebuilt from
-Postgres when missing: [`docs/architecture/feed.md`](docs/architecture/feed.md).
+Postgres when missing; posts by accounts with 10,000+ followers are merged in at read time
+instead of fanned out: [`docs/architecture/feed.md`](docs/architecture/feed.md).
 
 ## Prerequisites
 

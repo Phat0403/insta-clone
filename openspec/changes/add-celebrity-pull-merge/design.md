@@ -50,6 +50,14 @@
 - Spans `feed.merge` (attributes `pull.authors`, `pull.candidates`, `merge.rounds`), `feed.reclassify`, `feed.backfill_author`.
 - Metrics: `feed_pull_authors_per_read` (histogram), `feed_fanout_skipped_total`, `feed_pull_authors` (gauge, count of pull authors), reclassification promote/demote counters.
 
+## Implementation notes
+
+- D3: `ap:{a}` reuses the timeline sorted-set code (`TimelineStore` key-based operations behind `AuthorPostsStore`). Its sentinel doubles as a completeness marker: a set rebuilt from fewer than 300 posts keeps it until it overflows, so an exhausted read of such a set does not limit the merge. Timelines are never treated as complete (follow backfills add only 20 posts).
+- D5: the merge takes, per window, only entries at or above the newest last entry among sources that returned a full read or are caches that ran out; an empty cache therefore hands the rest to the naive query. Whatever the caches cannot cover after 3 rounds also continues with the naive query from the last covered position, so pages never come back short with a null cursor. The reader's own PROCESSING/FAILED posts are merged only within the covered range.
+- D4: the pull-set query joins `follows` (primary key) with `users.pull_author`; `pf:{u}` is dropped after the follow or unfollow transaction commits (not inside it), so a concurrent read cannot cache the old set again.
+- D7: counters are named `feed.reclassify.changes{change=promoted|demoted}` because the observation `feed.reclassify` already owns the timer of that name.
+- E2E: the compose stack runs the worker with an `e2e` profile (threshold 3, reclassification every 2 s), like the api's `e2e` profile.
+
 ## Risks / Trade-offs
 
 - [Reader follows many pull authors -> slower reads] -> D4 guard switches to one indexed Postgres query; measured with the 2,000-follows user in `measure-feed-and-media`.
