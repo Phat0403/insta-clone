@@ -15,7 +15,6 @@ import tools.jackson.databind.JsonNode;
 
 class AvatarIT extends ApiIntegrationTest {
 
-    static final byte[] IMAGE = "avatar bytes".getBytes();
 
     @Autowired
     JdbcTemplate jdbc;
@@ -124,18 +123,4 @@ class AvatarIT extends ApiIntegrationTest {
                 .build());
     }
 
-    private long uploadAndConfirm(TestAccount account) {
-        JsonNode ticket = json(post("/api/v1/media/upload-urls", Map.of("contentType", "image/jpeg", "sizeBytes", IMAGE.length),
-                "Authorization", "Bearer " + account.accessToken()));
-        HttpResponse<String> put = Http.send(HttpRequest.newBuilder(URI.create(ticket.get("uploadUrl").asString()))
-                .header("Content-Type", "image/jpeg")
-                .header("Cache-Control", ticket.get("headers").get("Cache-Control").asString())
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(IMAGE))
-                .build());
-        assertThat(put.statusCode()).isEqualTo(200);
-        String mediaId = ticket.get("mediaId").asString();
-        assertThat(post("/api/v1/media/" + mediaId + "/confirm", null, "Authorization", "Bearer " + account.accessToken())
-                .statusCode()).isEqualTo(200);
-        return Long.parseLong(mediaId);
-    }
 }

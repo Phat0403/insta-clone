@@ -6,9 +6,10 @@ An Instagram-style photo sharing app built as a full-stack portfolio project: Ja
 backend, React web app, PostgreSQL, Valkey and S3-compatible storage. Planning lives in
 [`openspec/`](openspec/) (one change per feature) and work is tracked in GitHub issues.
 
-Current state: accounts, profiles, follows and avatars. You can sign up, log in and out, view
-anyone's profile at `/<username>`, follow people, and edit your name, bio and photo at
-`/accounts/edit` (images upload straight to object storage, see
+Current state: accounts, profiles, follows, avatars and photo posts. You can sign up, log in and
+out, follow people, edit your name, bio and photo at `/accounts/edit`, publish posts of up to 10
+photos at `/create`, view them at `/p/<id>` and in the grid on `/<username>`, and delete your own
+(images upload straight to object storage, see
 [`docs/architecture/media.md`](docs/architecture/media.md)); the system status page is at `/status`. See [`docs/architecture.md`](docs/architecture.md) for the
 module layout and conventions and [`docs/architecture/auth.md`](docs/architecture/auth.md) for
 how sessions work.

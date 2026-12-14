@@ -188,14 +188,6 @@ class MediaIT extends ApiIntegrationTest {
         assertProblemType(() -> mediaService.attach(ownerId, uploaded), "/problems/media-in-use");
     }
 
-    /** Uploads and confirms a small image; returns its media id. */
-    long uploadAndConfirm(TestAccount account) {
-        JsonNode ticket = json(requestUpload(account, "image/jpeg", (long) JPEG.length));
-        assertThat(put(ticket, "image/jpeg", JPEG).statusCode()).isEqualTo(200);
-        assertThat(confirm(account, ticket.get("mediaId").asString()).statusCode()).isEqualTo(200);
-        return mediaId(ticket);
-    }
-
     HttpResponse<String> requestUpload(TestAccount account, String contentType, Long size) {
         return post("/api/v1/media/upload-urls", Map.of("contentType", contentType, "sizeBytes", size),
                 "Authorization", "Bearer " + account.accessToken());

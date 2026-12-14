@@ -1,5 +1,5 @@
 // Profile header ported from vibeX src/pages/Profile.tsx (MIT, see THIRD_PARTY_NOTICES.md).
-// Avatar, follow button and posts grid arrive with their own changes.
+import { Grid3x3 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/useAuth";
@@ -7,6 +7,7 @@ import { FullPageSpinner } from "@/auth/RequireAuth";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { ProfileFollowButton } from "@/features/follow/FollowButton";
+import { ProfilePostsGrid } from "@/features/posts/ProfilePostsGrid";
 import { useProfile } from "./profileApi";
 
 export function ProfilePage() {
@@ -75,6 +76,14 @@ export function ProfilePage() {
             )}
           </div>
         </div>
+      </div>
+
+      <div className="mt-10 border-t">
+        <h2 className="flex items-center justify-center gap-2 py-4 text-xs font-semibold uppercase tracking-widest">
+          <Grid3x3 className="h-3 w-3" />
+          Posts
+        </h2>
+        <ProfilePostsGrid username={profile.username} />
       </div>
     </section>
   );

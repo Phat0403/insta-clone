@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FullPageSpinner } from "@/auth/RequireAuth";
 import { useAuth } from "@/auth/useAuth";
+import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
 import { RowFollowButton } from "./FollowButton";
 import { useFollowList, type FollowListKind } from "./followApi";
 
@@ -12,22 +12,7 @@ export function FollowListPage({ kind }: { kind: FollowListKind }) {
   const { username = "" } = useParams();
   const { state } = useAuth();
   const list = useFollowList(username, kind);
-  const sentinel = useRef<HTMLDivElement>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
-
-  useEffect(() => {
-    const element = sentinel.current;
-    if (!element || !hasNextPage) {
-      return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) {
-        void fetchNextPage();
-      }
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const sentinel = useLoadMoreOnScroll<HTMLDivElement>(list);
 
   if (list.isPending) {
     return <FullPageSpinner />;
@@ -79,7 +64,9 @@ export function FollowListPage({ kind }: { kind: FollowListKind }) {
         </ul>
       )}
       <div ref={sentinel} data-testid="load-more" className="h-8" />
-      {isFetchingNextPage && <p className="text-center text-sm text-muted-foreground">Loading…</p>}
+      {list.isFetchingNextPage && (
+        <p className="text-center text-sm text-muted-foreground">Loading…</p>
+      )}
     </section>
   );
 }

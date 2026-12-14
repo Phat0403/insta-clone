@@ -50,6 +50,16 @@ public class ApiProblem extends RuntimeException {
                 "No user has this username.", List.of(), null);
     }
 
+    public static ApiProblem postNotFound() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/post-not-found", "Post not found",
+                "This post does not exist or was deleted.", List.of(), null);
+    }
+
+    public static ApiProblem notPostAuthor() {
+        return new ApiProblem(HttpStatus.FORBIDDEN, "/problems/not-post-author", "Not your post",
+                "Only the author can delete this post.", List.of(), null);
+    }
+
     public static ApiProblem mediaNotFound() {
         return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/media-not-found", "Media not found",
                 "No media item with this id belongs to you.", List.of(), null);

@@ -23,19 +23,23 @@ popular account.
 
 The counters are derived data; the source tables win. If a bug lets them drift, recompute.
 
-Until `posts` exists, nothing increments `post_count`, so it must be 0; `add-photo-posts` replaces
-that part with a recount from `posts`.
-
 ```sql
 -- Drift check: users whose stored counters disagree with their sources.
 SELECT u.id, u.username,
        u.follower_count,  (SELECT count(*) FROM follows f WHERE f.followee_id = u.id) AS actual_followers,
        u.following_count, (SELECT count(*) FROM follows f WHERE f.follower_id = u.id) AS actual_following,
-       u.post_count
+       u.post_count,      (SELECT count(*) FROM posts p WHERE p.author_id = u.id) AS actual_posts
 FROM users u
 WHERE u.follower_count  <> (SELECT count(*) FROM follows f WHERE f.followee_id = u.id)
    OR u.following_count <> (SELECT count(*) FROM follows f WHERE f.follower_id = u.id)
-   OR u.post_count <> 0;
+   OR u.post_count      <> (SELECT count(*) FROM posts p WHERE p.author_id = u.id);
+```
+
+```sql
+-- Repair the post counter (same caveat as below).
+UPDATE users u
+SET post_count = (SELECT count(*) FROM posts p WHERE p.author_id = u.id)
+WHERE u.post_count <> (SELECT count(*) FROM posts p WHERE p.author_id = u.id);
 ```
 
 ```sql

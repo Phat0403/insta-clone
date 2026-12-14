@@ -1,6 +1,6 @@
 // Ported from vibeX src/components/Layout.tsx (MIT, see THIRD_PARTY_NOTICES.md): top bar on
 // desktop, bottom bar on mobile. Only the destinations that exist so far are listed.
-import { Home, LogOut, User } from "lucide-react";
+import { Home, LogOut, PlusSquare, User } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ export function AppShell() {
 
   const navItems = [
     { icon: Home, label: "Home", path: "/" },
+    { icon: PlusSquare, label: "Create", path: "/create" },
     { icon: User, label: username, path: `/${username}` },
   ];
 
@@ -61,7 +62,7 @@ export function AppShell() {
         aria-label="Main mobile"
         className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95 md:hidden"
       >
-        <div className="grid h-16 grid-cols-2">
+        <div className="grid h-16 grid-cols-3">
           {navItems.map(({ icon: Icon, label, path }) => (
             <Link
               key={path}

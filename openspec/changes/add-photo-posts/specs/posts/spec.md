@@ -94,7 +94,7 @@ The system SHALL list a user's posts by username, newest first, each with the po
 
 #### Scenario: Page size capped
 - **WHEN** a client requests a page size of 100
-- **THEN** at most 50 posts are returned
+- **THEN** the response is 400, as for every other list (page size 1 to 50)
 
 #### Scenario: User without posts
 - **WHEN** the grid of a user with no posts is requested
