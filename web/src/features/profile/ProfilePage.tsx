@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/useAuth";
 import { FullPageSpinner } from "@/auth/RequireAuth";
 import { Button } from "@/components/ui/button";
+import { ProfileFollowButton } from "@/features/follow/FollowButton";
 import { useProfile } from "./profileApi";
 
 export function ProfilePage() {
@@ -21,9 +22,13 @@ export function ProfilePage() {
 
   const isOwnProfile = state.user?.username === profile.username;
   const counts = [
-    { label: "posts", value: profile.postCount },
-    { label: "followers", value: profile.followerCount },
-    { label: "following", value: profile.followingCount },
+    { label: profile.postCount === 1 ? "post" : "posts", value: profile.postCount, to: null },
+    {
+      label: profile.followerCount === 1 ? "follower" : "followers",
+      value: profile.followerCount,
+      to: `/${profile.username}/followers`,
+    },
+    { label: "following", value: profile.followingCount, to: `/${profile.username}/following` },
   ];
 
   return (
@@ -39,19 +44,24 @@ export function ProfilePage() {
         <div className="flex-1 space-y-4 text-center md:text-left">
           <div className="flex flex-col items-center gap-3 md:flex-row">
             <h1 className="text-xl">{profile.username}</h1>
-            {isOwnProfile && (
+            {isOwnProfile ? (
               <Button asChild variant="secondary" size="sm">
                 <Link to="/accounts/edit">Edit profile</Link>
               </Button>
+            ) : (
+              <ProfileFollowButton username={profile.username} following={profile.followedByMe} />
             )}
           </div>
 
           <ul className="flex justify-center gap-8 md:justify-start" aria-label="Profile counts">
-            {counts.map(({ label, value }) => (
-              <li key={label}>
-                <span className="font-semibold">{value.toLocaleString()}</span> {label}
-              </li>
-            ))}
+            {counts.map(({ label, value, to }) => {
+              const text = (
+                <>
+                  <span className="font-semibold">{value.toLocaleString()}</span> {label}
+                </>
+              );
+              return <li key={label}>{to ? <Link to={to}>{text}</Link> : text}</li>;
+            })}
           </ul>
 
           <div>

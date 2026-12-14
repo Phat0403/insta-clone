@@ -50,6 +50,21 @@ public class ApiProblem extends RuntimeException {
                 "No user has this username.", List.of(), null);
     }
 
+    public static ApiProblem cannotFollowSelf() {
+        return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/cannot-follow-self", "Cannot follow yourself",
+                "You cannot follow your own account.", List.of(), null);
+    }
+
+    public static ApiProblem invalidCursor(String detail) {
+        return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/invalid-cursor", "Invalid cursor", detail,
+                List.of(), null);
+    }
+
+    public static ApiProblem invalidPageSize(String detail) {
+        return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/invalid-page-size", "Invalid page size", detail,
+                List.of(new FieldError("limit", detail)), null);
+    }
+
     public static ApiProblem invalidCredentials() {
         return new ApiProblem(HttpStatus.UNAUTHORIZED, "/problems/invalid-credentials", "Invalid credentials",
                 "The username, email or password is incorrect.", List.of(), null);

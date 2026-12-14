@@ -31,6 +31,7 @@
         <springdoc.version>3.3.0</springdoc.version>
         <tsid-creator.version>5.2.6</tsid-creator.version>
         <bouncycastle.version>1.87</bouncycastle.version>
+        <datasource-proxy.version>1.11.1</datasource-proxy.version>
     </properties>
 
     <dependencyManagement>
@@ -56,6 +57,11 @@
                 <groupId>org.bouncycastle</groupId>
                 <artifactId>bcprov-jdk18on</artifactId>
                 <version>${bouncycastle.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.ttddyy</groupId>
+                <artifactId>datasource-proxy</artifactId>
+                <version>${datasource-proxy.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>

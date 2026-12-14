@@ -1,5 +1,6 @@
 package dev.instaclone.api.web;
 
+import dev.instaclone.common.page.InvalidPageException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler(InvalidPageException.class)
+    ResponseEntity<ProblemDetail> handleInvalidPage(InvalidPageException e) {
+        return handleApiProblem(e.kind() == InvalidPageException.Kind.CURSOR
+                ? ApiProblem.invalidCursor(e.getMessage())
+                : ApiProblem.invalidPageSize(e.getMessage()));
+    }
 
     @ExceptionHandler(ApiProblem.class)
     ResponseEntity<ProblemDetail> handleApiProblem(ApiProblem problem) {
