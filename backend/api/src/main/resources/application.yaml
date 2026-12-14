@@ -70,6 +70,9 @@ springdoc:
   paths-to-match: /api/v1/**
 
 app:
+  feed:
+    # naive: the measured baseline query. timeline: the fan-out cache (rebuilds from Postgres).
+    strategy: timeline
   auth:
     # Required in deployed environments: at least 32 random bytes.
     jwt-secret: ${AUTH_JWT_SECRET:}

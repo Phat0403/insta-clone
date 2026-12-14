@@ -307,6 +307,7 @@ class MediaPipelineIT extends JobsIntegrationTest {
                 .extracting(SpanData::getName)
                 .containsExactlyInAnyOrder("media.download", "media.render", "media.upload");
         assertThat(published.getParentSpanId()).isEqualTo(process.getSpanId());
+        assertThat(named(trace, "feed.fanout").getParentSpanId()).isEqualTo(published.getSpanId());
     }
 
     /** Storage that fails downloads like an unreachable endpoint while {@code failures} lasts. */

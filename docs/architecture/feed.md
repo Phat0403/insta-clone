@@ -1,7 +1,13 @@
-# Home feed (Tier 1: fan-out on read)
+# Home feed
 
 `GET /api/v1/feed` returns the reader's own posts and those of everyone they follow, newest first,
-20 per page (1 to 50). This is the **intentional baseline**: one query per page, computed when
+20 per page (1 to 50). Two strategies serve it, chosen by `app.feed.strategy`: `timeline` (the
+default, [below](#timelines-tier-2-fan-out-on-write)) and `naive`, the Tier 1 query this section
+describes, kept for measurement and rollback.
+
+## Naive query (Tier 1: fan-out on read)
+
+The naive strategy is the **intentional baseline**: one query per page, computed when
 the feed is read, tuned only with indexes. `add-feed-load-tests` measures it for readers with
 about 50, 500 and 2,000 follows, and `measure-feed-and-media` compares it with the Tier 2 hybrid
 fan-out (precomputed timelines plus a pull-merge for celebrities). The behaviour contract is
@@ -168,9 +174,64 @@ With `docker compose -f deploy/compose.dev.yaml up -d` running, pipe a script in
 
 `add-synthetic-data-generator` replaces this with the real seeded dataset used by the load tests.
 
-## Known limits (by design, until Tier 2)
+## Known limits of the naive query
 
 - Latency grows with follow count: about 50 ms of database time per page at 2,000 follows on this
-  dataset, before network and hydration. Tier 2 reads precomputed timelines instead.
-- Feed pages download original images (up to 20 MB each); the media pipeline adds resized variants.
-- No ranking, no "new posts" push, no caching.
+  dataset, before network and hydration. The timelines below remove that cost for the newest 300
+  entries.
+- No ranking and no "new posts" push.
+
+## Timelines (Tier 2: fan-out on write)
+
+Each reader has a precomputed timeline in Valkey: a sorted set `tl:<userId>` of post ids, scored by
+the post's creation time (taken from its TSID), capped at 300 entries. Postgres stays the source of
+truth; a timeline is a cache that can be lost at any time and is rebuilt on the next read. Design:
+`openspec/changes/add-fanout-timelines/design.md` (archived with the change).
+
+```mermaid
+flowchart LR
+  publish["post.process-media publishes<br/>(PROCESSING to PUBLISHED)"] -->|after commit| own["tl:author<br/>(if it exists)"]
+  publish -->|same transaction| job["post.published job"]
+  job --> fanout["fan-out: author + followers,<br/>1,000 per Valkey round trip"]
+  fanout -->|insert only where the key exists| tl[("tl:follower")]
+  follow["follow"] -->|same transaction| backfill["feed.backfill job:<br/>followee's 20 newest posts"]
+  backfill --> tl
+  read["GET /api/v1/feed"] -->|key missing| rebuild["rebuild: naive query,<br/>newest 300 published"]
+  rebuild --> tl
+  read -->|slice + hydrate| tl
+  read -->|past the cached window| naive["naive query from the cursor"]
+```
+
+- **Who gets a timeline.** Only readers: a read creates the key (rebuild) and every read refreshes
+  a 30-day TTL. Fan-out and backfill insert only into keys that exist and never touch the TTL, so
+  someone who stopped reading costs nothing after 30 days. Valkey runs with
+  `maxmemory-policy volatile-lru`: under memory pressure it evicts timelines, which rebuild.
+- **Ordering.** Score = creation time in milliseconds, member = the id zero-padded to 20 digits, so
+  equal scores sort by id and `(score desc, id desc)` is exactly the naive `ORDER BY id DESC`.
+  Rebuilds, deep pages and the cursor (`v1:<millis>:<id>`, unchanged) share that order.
+- **Read.** Slice the timeline after the cursor, then hydrate the ids in one query that keeps only
+  published posts whose author is the reader or someone they follow now. Ids that come back
+  without a row (unfollowed author, deleted post) are dropped from the page and removed from the
+  timeline (`feed.lazy.cleanup`); up to 3 slices refill a page. The reader's own PROCESSING and
+  FAILED posts are merged in from Postgres on every read and never cached. When the timeline runs
+  out, the page continues with the naive query from the last id, so paging goes past 300 entries
+  without gaps or duplicates.
+- **Delivery.** `post.published` (enqueued once, with the publish) delivers before recording its
+  timers, so a retried delivery records each timer once. Followers are paged by
+  `(followee_id, created_at, follower_id)`, the existing followers-list index. A retry starts from
+  the first page again; re-adding a member changes nothing, so retries never duplicate entries.
+  The author gets the post right after the publish commits, without waiting for the job.
+- **Follow backfill.** A follow enqueues `feed.backfill`, which adds the followee's 20 newest
+  published posts. If the followee has more posts newer than the reader's oldest cached entry, the
+  older ones are missing from the cached window until the next rebuild (accepted trade-off). They
+  stay on the followee's profile.
+- **Valkey down.** Reads fall back to the naive query (`feed.timeline.fallback`); fan-out and
+  backfill jobs fail and retry with backoff, and rebuilds repair whatever they missed.
+- **Strategy switch.** `app.feed.strategy=naive` serves every read from Postgres while publishing
+  keeps filling timelines, so switching back needs no warm-up.
+
+Metrics: `feed.read{strategy}`, `feed.timeline.reads{result=hit|miss}`, `feed.timeline.rebuild`,
+`feed.timeline.fallback`, `feed.lazy.cleanup`, `feed.fanout.entries`, `feed.publish_to_timeline`
+(timer), and the observation timers `feed.fanout`, `feed.backfill`, `feed.timeline.read`,
+`feed.hydrate`, `feed.deep_page`. Spans carry the same names; one trace runs from create-post
+through `job post.process-media` and `job post.published` to `feed.fanout`.

@@ -25,7 +25,8 @@ services:
 
   valkey:
     image: valkey/valkey:9.2-alpine
-    command: ["valkey-server", "--appendonly", "yes"]
+    # volatile-lru: a full memory budget evicts timelines (they rebuild) instead of refusing writes.
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "volatile-lru"]
     ports:
       - "127.0.0.1:16379:6379"
     volumes:
@@ -118,10 +119,15 @@ services:
         REVISION: ${REVISION:-dev}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta
+      # The local profile points at the host port 16379; inside the network Valkey listens on 6379.
+      SPRING_DATA_REDIS_HOST: valkey
+      SPRING_DATA_REDIS_PORT: "6379"
       SERVER_PORT: "8081"
       APP_STORAGE_ENDPOINT: http://minio:9000
     depends_on:
       postgres:
+        condition: service_healthy
+      valkey:
         condition: service_healthy
       # The api runs the migrations locally; start the worker after it.
       api:

@@ -41,6 +41,9 @@ management:
   health:
     db:
       enabled: false
+    # Timelines in Valkey are a cache: losing it delays delivery (jobs retry), it never makes the worker unready.
+    redis:
+      enabled: false
 
 app:
   health:
@@ -54,6 +57,9 @@ app:
     retry-base: 2s
     retry-cap: 10m
     retention: 7d
+  feed:
+    # Followers per Valkey round trip during fan-out.
+    fanout-batch-size: 1000
   media:
     processing:
       # Images in libvips at once: about 100 MB each at 12 MP (docs/architecture/media-spike.md).

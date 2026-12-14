@@ -2,6 +2,8 @@ package dev.instaclone.api.follow;
 
 import dev.instaclone.api.web.ApiProblem;
 import dev.instaclone.common.account.CredentialRules;
+import dev.instaclone.common.feed.FeedJobs;
+import dev.instaclone.common.jobs.JobQueue;
 import dev.instaclone.common.page.KeysetCursor;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -21,15 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Counter invariant: {@code follower_count} / {@code following_count} change only in the same
  * transaction that actually inserted or deleted a {@code follows} row, so repeats and retries
- * never double count.
+ * never double count. The same transaction enqueues {@code feed.backfill}, which puts the
+ * followee's recent posts into the follower's home timeline.
  */
 @Service
 public class FollowService {
 
     private final JdbcClient jdbc;
+    private final JobQueue jobs;
 
-    public FollowService(JdbcClient jdbc) {
+    public FollowService(JdbcClient jdbc, JobQueue jobs) {
         this.jdbc = jdbc;
+        this.jobs = jobs;
     }
 
     @Transactional
@@ -47,6 +52,7 @@ public class FollowService {
                 .update();
         if (inserted == 1) {
             adjustCounts(viewerId, targetId, 1);
+            jobs.enqueue(FeedJobs.BACKFILL, new FeedJobs.Backfill(viewerId, targetId));
         }
         return new FollowState(true, followerCount(targetId));
     }

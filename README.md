@@ -19,6 +19,8 @@ real CC0 photos) can be generated for performance work: see
 transactional job queue in Postgres: [`docs/architecture/job-queue.md`](docs/architecture/job-queue.md).
 Post photos are processed in the background (type check, metadata stripping, WebP sizes,
 blurhash) before others see them: [`docs/architecture/media.md`](docs/architecture/media.md).
+The home feed reads precomputed per-user timelines from Valkey (fan-out on write), rebuilt from
+Postgres when missing: [`docs/architecture/feed.md`](docs/architecture/feed.md).
 
 ## Prerequisites
 

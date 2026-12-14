@@ -168,8 +168,13 @@ class FeedIT extends ApiIntegrationTest {
     }
 
     private double feedReads() {
-        var timer = meters.find("feed.read").tag("strategy", "naive").timer();
-        return timer == null ? 0 : timer.count();
+        // The same tests run with strategy=naive and strategy=timeline; exactly one of the two timers moves.
+        double count = 0;
+        for (String strategy : List.of("naive", "timeline")) {
+            var timer = meters.find("feed.read").tag("strategy", strategy).timer();
+            count += timer == null ? 0 : timer.count();
+        }
+        return count;
     }
 
     private long statements(Runnable work) {
