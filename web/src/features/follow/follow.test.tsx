@@ -4,24 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearSession } from "@/auth/session";
 import { fakeApi, json, profile, session } from "@/test/fakeApi";
 import { renderApp } from "@/test/renderApp";
+import { TestIntersectionObserver } from "@/test/testIntersectionObserver";
 
 const signedInAs = (username: string) => () => json(200, session(username));
-
-/** jsdom has no IntersectionObserver; this one lets a test decide when the sentinel is visible. */
-class TestIntersectionObserver {
-  static instances: TestIntersectionObserver[] = [];
-  constructor(private readonly callback: IntersectionObserverCallback) {
-    TestIntersectionObserver.instances.push(this);
-  }
-  observe() {}
-  disconnect() {}
-  reveal() {
-    this.callback(
-      [{ isIntersecting: true } as IntersectionObserverEntry],
-      this as unknown as IntersectionObserver,
-    );
-  }
-}
 
 function followersCount() {
   return within(screen.getByRole("list", { name: "Profile counts" })).getByRole("link", {
@@ -30,10 +15,7 @@ function followersCount() {
 }
 
 describe("following", () => {
-  beforeEach(() => {
-    TestIntersectionObserver.instances = [];
-    vi.stubGlobal("IntersectionObserver", TestIntersectionObserver);
-  });
+  beforeEach(() => TestIntersectionObserver.install());
   afterEach(() => clearSession());
 
   it("follows from the profile page and updates the button and count before the server answers", async () => {

@@ -85,6 +85,24 @@ public abstract class ApiIntegrationTest {
                 body.get("accessToken").asString(), refreshCookie(response));
     }
 
+    /** Uploads a small image as {@code account} through the real presigned flow; returns the UPLOADED media id. */
+    protected long uploadAndConfirm(TestAccount account) {
+        byte[] image = "test image bytes".getBytes();
+        JsonNode ticket = json(post("/api/v1/media/upload-urls",
+                Map.of("contentType", "image/jpeg", "sizeBytes", image.length),
+                "Authorization", "Bearer " + account.accessToken()));
+        HttpResponse<String> put = Http.send(HttpRequest.newBuilder(URI.create(ticket.get("uploadUrl").asString()))
+                .header("Content-Type", "image/jpeg")
+                .header("Cache-Control", ticket.get("headers").get("Cache-Control").asString())
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(image))
+                .build());
+        assertThat(put.statusCode()).isEqualTo(200);
+        String mediaId = ticket.get("mediaId").asString();
+        assertThat(post("/api/v1/media/" + mediaId + "/confirm", null, "Authorization", "Bearer " + account.accessToken())
+                .statusCode()).isEqualTo(200);
+        return Long.parseLong(mediaId);
+    }
+
     protected static String uniqueUsername() {
         return "u" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong()).substring(0, 12);
     }

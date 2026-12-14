@@ -151,6 +151,46 @@ public class MediaService {
         throw row.uploaded() ? ApiProblem.mediaInUse() : ApiProblem.mediaNotUploaded();
     }
 
+    /**
+     * Attaches all of {@code mediaIds} or none (the caller's transaction rolls back on the thrown
+     * problem). Missing or not owned wins over pending or in use, so other users' ids cannot be probed.
+     */
+    public void attachAll(long ownerId, List<Long> mediaIds) {
+        int updated = jdbc.sql("""
+                UPDATE media SET attached_at = :now, detached_at = NULL
+                WHERE id IN (:ids) AND owner_id = :owner AND status = 'UPLOADED' AND attached_at IS NULL""")
+                .param("now", Timestamp.from(clock.instant()))
+                .param("ids", mediaIds)
+                .param("owner", ownerId)
+                .update();
+        if (updated == mediaIds.size()) {
+            return;
+        }
+        int owned = jdbc.sql("SELECT count(*) FROM media WHERE id IN (:ids) AND owner_id = :owner")
+                .param("ids", mediaIds)
+                .param("owner", ownerId)
+                .query(Integer.class)
+                .single();
+        if (owned < mediaIds.size()) {
+            throw ApiProblem.mediaNotFound();
+        }
+        int pending = jdbc.sql("SELECT count(*) FROM media WHERE id IN (:ids) AND status = 'PENDING'")
+                .param("ids", mediaIds)
+                .query(Integer.class)
+                .single();
+        throw pending > 0 ? ApiProblem.mediaNotUploaded() : ApiProblem.mediaInUse();
+    }
+
+    /** Releases every media item of a post (it is being deleted). */
+    public void detachPost(long postId) {
+        jdbc.sql("""
+                UPDATE media SET attached_at = NULL, detached_at = :now
+                WHERE id IN (SELECT media_id FROM post_media WHERE post_id = :post)""")
+                .param("now", Timestamp.from(clock.instant()))
+                .param("post", postId)
+                .update();
+    }
+
     /** Releases media so the cleanup job deletes it after the grace period. */
     public void detach(long mediaId) {
         jdbc.sql("UPDATE media SET attached_at = NULL, detached_at = :now WHERE id = :id")

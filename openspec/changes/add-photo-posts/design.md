@@ -72,6 +72,15 @@ profile page `/:username` (3 columns, square `object-cover` thumbnails, carousel
 TanStack `useInfiniteQuery` + IntersectionObserver). After publishing, invalidate the author's grid query and
 navigate to the post page.
 
+### D8. Implementation notes
+- Page size follows the shared `PageSize` rule (1 to 50, otherwise 400) used by the follow lists; the "Page size capped" scenario was changed from clamping to 400 so every list behaves the same.
+- The grid cursor is the shared `KeysetCursor` (`v1:<sortKey>:<id>`) with the post TSID's timestamp as sort key; the query only needs `id < :id` because TSID order is time order. The feed changes use the same shape.
+- All post and media ids are JSON strings (64-bit TSIDs exceed JavaScript's safe integers).
+- The bulk attach lives in `MediaService.attachAll`; it runs after the post insert in the same transaction, so a thrown problem rolls back the post too. Concurrent posts using the same media serialize on the media row lock; the loser's re-checked `attached_at is null` fails and gets 409.
+- Delete locks the post row (`FOR UPDATE`) so a concurrent second delete sees 404 instead of decrementing `post_count` twice.
+- `GET /api/v1/posts/{id}` with a non-numeric id is 404, like an unknown id.
+- Web: the infinite-scroll effect is shared (`useLoadMoreOnScroll`) by the follow lists and the grid; deletion confirms inline (an `alertdialog` region) instead of a modal.
+
 ## Risks / Trade-offs
 
 - [Upload succeeded but publish fails, leaving unattached media] -> orphan cleanup removes them after 24 h; the UI keeps
