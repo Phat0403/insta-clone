@@ -5,6 +5,10 @@
 ### Requirement: Post visibility after creation
 A post SHALL be created in the PROCESSING state and SHALL become visible to users other than its author only after it transitions to PUBLISHED. A post that transitions to FAILED SHALL never become visible to other users. The author SHALL see their own PROCESSING and FAILED posts, including their state, on the next request after the create-post request succeeds.
 
+#### Scenario: Post visible immediately
+- **WHEN** a user creates a post with uploaded media and the request succeeds
+- **THEN** the post appears first in the author's profile grid on the next request, with state PROCESSING, and other users do not see it yet
+
 #### Scenario: Author sees the processing post
 - **WHEN** a user creates a post with uploaded media and the request succeeds
 - **THEN** the post appears first in the author's profile grid on the next request with the state PROCESSING

@@ -22,7 +22,7 @@ class AvatarIT extends ApiIntegrationTest {
     @Test
     void setAvatarIsVisibleToEveryone() {
         TestAccount ana = signup();
-        long media = uploadAndConfirm(ana);
+        long media = uploadAvatarAndConfirm(ana);
 
         HttpResponse<String> response = setAvatar(ana, Long.toString(media));
 
@@ -38,8 +38,8 @@ class AvatarIT extends ApiIntegrationTest {
     @Test
     void replacingTheAvatarReleasesThePreviousImage() {
         TestAccount ana = signup();
-        long first = uploadAndConfirm(ana);
-        long second = uploadAndConfirm(ana);
+        long first = uploadAvatarAndConfirm(ana);
+        long second = uploadAvatarAndConfirm(ana);
         setAvatar(ana, Long.toString(first));
 
         JsonNode profile = json(setAvatar(ana, Long.toString(second)));
@@ -50,9 +50,18 @@ class AvatarIT extends ApiIntegrationTest {
     }
 
     @Test
+    void aPrivatePostUploadCannotBecomeTheAvatar() {
+        TestAccount ana = signup();
+        long postImage = uploadAndConfirm(ana);
+
+        assertProblem(setAvatar(ana, Long.toString(postImage)), 409, "/problems/media-not-for-avatar");
+        assertThat(attachment(postImage)).containsEntry("attached", false);
+    }
+
+    @Test
     void settingTheSameAvatarAgainChangesNothing() {
         TestAccount ana = signup();
-        long media = uploadAndConfirm(ana);
+        long media = uploadAvatarAndConfirm(ana);
         setAvatar(ana, Long.toString(media));
 
         assertThat(setAvatar(ana, Long.toString(media)).statusCode()).isEqualTo(200);
@@ -62,7 +71,7 @@ class AvatarIT extends ApiIntegrationTest {
     @Test
     void removingTheAvatar() {
         TestAccount ana = signup();
-        long media = uploadAndConfirm(ana);
+        long media = uploadAvatarAndConfirm(ana);
         setAvatar(ana, Long.toString(media));
 
         HttpResponse<String> response = Http.send(HttpRequest.newBuilder(URI.create(url("/api/v1/me/avatar")))
@@ -77,7 +86,7 @@ class AvatarIT extends ApiIntegrationTest {
     @Test
     void pendingMediaIsRefusedAndTheCurrentAvatarKept() {
         TestAccount ana = signup();
-        long current = uploadAndConfirm(ana);
+        long current = uploadAvatarAndConfirm(ana);
         setAvatar(ana, Long.toString(current));
         String pending = json(post("/api/v1/media/upload-urls", Map.of("contentType", "image/png", "sizeBytes", 10),
                 "Authorization", "Bearer " + ana.accessToken())).get("mediaId").asString();
@@ -90,8 +99,8 @@ class AvatarIT extends ApiIntegrationTest {
     void anotherUsersMediaIsNotFoundAndTheCurrentAvatarKept() {
         TestAccount ana = signup();
         TestAccount bob = signup();
-        long anasMedia = uploadAndConfirm(ana);
-        long bobsAvatar = uploadAndConfirm(bob);
+        long anasMedia = uploadAvatarAndConfirm(ana);
+        long bobsAvatar = uploadAvatarAndConfirm(bob);
         setAvatar(bob, Long.toString(bobsAvatar));
 
         assertProblem(setAvatar(bob, Long.toString(anasMedia)), 404, "/problems/media-not-found");

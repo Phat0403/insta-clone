@@ -1,5 +1,6 @@
 package dev.instaclone.api.like;
 
+import dev.instaclone.api.post.PostHydrator;
 import dev.instaclone.api.web.ApiProblem;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -26,7 +27,7 @@ public class LikeService {
 
     @Transactional
     public LikeState like(long userId, long postId) {
-        requirePost(postId);
+        requireVisiblePost(userId, postId);
         int inserted;
         try {
             inserted = jdbc.sql("""
@@ -45,7 +46,7 @@ public class LikeService {
 
     @Transactional
     public LikeState unlike(long userId, long postId) {
-        requirePost(postId);
+        requireVisiblePost(userId, postId);
         int deleted = jdbc.sql("DELETE FROM post_likes WHERE post_id = :post AND user_id = :user")
                 .param("post", postId)
                 .param("user", userId)
@@ -53,9 +54,11 @@ public class LikeService {
         return new LikeState(false, deleted == 1 ? adjust(postId, -1) : likeCount(postId));
     }
 
-    private void requirePost(long postId) {
-        jdbc.sql("SELECT 1 FROM posts WHERE id = :id")
+    /** Unpublished posts are the author's alone: nobody else can like them. */
+    private void requireVisiblePost(long viewerId, long postId) {
+        jdbc.sql("SELECT 1 FROM posts WHERE id = :id AND " + PostHydrator.VISIBLE_TO_VIEWER)
                 .param("id", postId)
+                .param("viewer", viewerId)
                 .query(Integer.class)
                 .optional()
                 .orElseThrow(ApiProblem::postNotFound);

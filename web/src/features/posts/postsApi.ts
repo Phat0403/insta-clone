@@ -6,10 +6,12 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useRef } from "react";
 import { apiFetch, jsonBody, readJson, toApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/auth/useAuth";
 import { profileKey } from "@/features/profile/profileApi";
+import { PROCESSING_POLL_LIMIT_MS, PROCESSING_POLL_MS, processingPollInterval } from "./processing";
 
 export type Post = components["schemas"]["Post"];
 export type PostGridPage = components["schemas"]["PostGridPage"];
@@ -48,16 +50,22 @@ export function updateCachedPost(
   );
 }
 
+/** One post; while it is being processed (the author's view), asked for again every 2 s. */
 export function usePost(postId: string) {
   return useQuery({
     queryKey: postKey(postId),
     queryFn: async () =>
       readJson<Post>(await apiFetch(`/api/v1/posts/${encodeURIComponent(postId)}`)),
+    refetchInterval: (query) => processingPollInterval(query.state.data ? [query.state.data] : []),
   });
 }
 
-/** A user's posts for the profile grid, newest first. */
+/**
+ * A user's posts for the profile grid, newest first. Grid items carry no creation time, so the
+ * 60 s polling limit counts from when this view first saw a processing post.
+ */
 export function useProfilePosts(username: string) {
+  const processingSince = useRef<number | null>(null);
   return useInfiniteQuery({
     queryKey: profilePostsKey(username),
     queryFn: async ({ pageParam }) => {
@@ -68,6 +76,19 @@ export function useProfilePosts(username: string) {
     },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
+    refetchInterval: (query) => {
+      const processing = (query.state.data?.pages ?? []).some((page) =>
+        page.items.some((item) => item.status === "PROCESSING"),
+      );
+      if (!processing) {
+        processingSince.current = null;
+        return false;
+      }
+      processingSince.current ??= Date.now();
+      return Date.now() - processingSince.current < PROCESSING_POLL_LIMIT_MS
+        ? PROCESSING_POLL_MS
+        : false;
+    },
   });
 }
 

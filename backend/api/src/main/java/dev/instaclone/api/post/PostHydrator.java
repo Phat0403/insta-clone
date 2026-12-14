@@ -1,6 +1,6 @@
 package dev.instaclone.api.post;
 
-import dev.instaclone.api.media.MediaProperties;
+import dev.instaclone.api.media.MediaImages;
 import dev.instaclone.api.profile.UserSummary;
 import dev.instaclone.api.profile.UserSummaryLoader;
 import java.sql.ResultSet;
@@ -24,15 +24,22 @@ import org.springframework.stereotype.Component;
 public class PostHydrator {
 
     /** The columns {@link #row} maps; every post query selects them. */
-    public static final String COLUMNS = "id, author_id, caption, created_at, like_count, comment_count";
+    public static final String COLUMNS =
+            "id, author_id, caption, created_at, like_count, comment_count, status, failure_reason";
+
+    /**
+     * Who may see a post (in a query over {@code posts} with the reader bound as {@code :viewer}):
+     * everyone once it is PUBLISHED, its author always.
+     */
+    public static final String VISIBLE_TO_VIEWER = "(status = 'PUBLISHED' OR author_id = :viewer)";
 
     private final JdbcClient jdbc;
-    private final MediaProperties media;
+    private final MediaImages images;
     private final UserSummaryLoader users;
 
-    public PostHydrator(JdbcClient jdbc, MediaProperties media, UserSummaryLoader users) {
+    public PostHydrator(JdbcClient jdbc, MediaImages images, UserSummaryLoader users) {
         this.jdbc = jdbc;
-        this.media = media;
+        this.images = images;
         this.users = users;
     }
 
@@ -47,7 +54,7 @@ public class PostHydrator {
         return posts.stream()
                 .map(post -> new PostView(Long.toString(post.id()), authors.get(post.authorId()), post.caption(),
                         mediaByPost.getOrDefault(post.id(), List.of()), post.createdAt(), post.likeCount(),
-                        liked.contains(post.id()), post.commentCount()))
+                        liked.contains(post.id()), post.commentCount(), post.status(), post.failureReason()))
                 .toList();
     }
 
@@ -62,15 +69,15 @@ public class PostHydrator {
     private Map<Long, List<PostView.MediaRef>> media(List<Long> postIds) {
         Map<Long, List<PostView.MediaRef>> result = new HashMap<>();
         jdbc.sql("""
-                SELECT pm.post_id, pm.media_id, m.object_key
+                SELECT pm.post_id, pm.media_id, %s
                 FROM post_media pm JOIN media m ON m.id = pm.media_id
                 WHERE pm.post_id IN (:ids)
-                ORDER BY pm.post_id, pm.position""")
+                ORDER BY pm.post_id, pm.position""".formatted(MediaImages.COLUMNS))
                 .param("ids", postIds)
                 .query((rs, i) -> {
                     long mediaId = rs.getLong("media_id");
                     result.computeIfAbsent(rs.getLong("post_id"), id -> new ArrayList<>())
-                            .add(new PostView.MediaRef(Long.toString(mediaId), media.publicUrl(rs.getString("object_key"))));
+                            .add(PostView.MediaRef.of(mediaId, images.read(rs)));
                     return mediaId;
                 })
                 .list();
@@ -80,10 +87,11 @@ public class PostHydrator {
     /** Maps {@link #COLUMNS}. */
     public static PostRow row(ResultSet rs) throws SQLException {
         return new PostRow(rs.getLong("id"), rs.getLong("author_id"), rs.getString("caption"),
-                rs.getTimestamp("created_at").toInstant(), rs.getLong("like_count"), rs.getLong("comment_count"));
+                rs.getTimestamp("created_at").toInstant(), rs.getLong("like_count"), rs.getLong("comment_count"),
+                rs.getString("status"), rs.getString("failure_reason"));
     }
 
     public record PostRow(long id, long authorId, String caption, Instant createdAt, long likeCount,
-            long commentCount) {
+            long commentCount, String status, String failureReason) {
     }
 }

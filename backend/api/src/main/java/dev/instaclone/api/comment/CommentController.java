@@ -55,10 +55,10 @@ public class CommentController {
     @ApiResponse(responseCode = "400", description = "Invalid cursor or limit", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     @ApiResponse(responseCode = "404", description = "No such post", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
-    public CommentPageResponse list(@PathVariable String postId,
+    public CommentPageResponse list(@AuthenticationPrincipal Jwt jwt, @PathVariable String postId,
             @Parameter(description = "nextCursor of the previous page") @RequestParam(required = false) String cursor,
             @Parameter(description = "1 to 50, default 20") @RequestParam(required = false) Integer limit) {
-        CommentService.CommentPage page = comments.list(PostController.parsePostId(postId),
+        CommentService.CommentPage page = comments.list(CurrentUser.id(jwt), PostController.parsePostId(postId),
                 KeysetCursor.decodeTsidOrNull(cursor), PageSize.resolve(limit));
         return new CommentPageResponse(page.items(), page.nextCursor());
     }

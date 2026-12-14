@@ -38,7 +38,7 @@ public class AvatarController {
     @ApiResponse(responseCode = "200", description = "The updated profile")
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     @ApiResponse(responseCode = "404", description = "No such media item of yours", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
-    @ApiResponse(responseCode = "409", description = "Media not uploaded yet or already in use", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
+    @ApiResponse(responseCode = "409", description = "Media not uploaded yet, already in use, or uploaded for a post", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     public ProfileResponse setAvatar(@AuthenticationPrincipal Jwt jwt, @RequestBody SetAvatarRequest body) {
         long userId = CurrentUser.id(jwt);
         avatars.set(userId, MediaController.parseId(body.mediaId()));

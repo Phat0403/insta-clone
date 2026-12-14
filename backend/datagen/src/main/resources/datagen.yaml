@@ -15,6 +15,7 @@ app:
     public-endpoint: http://localhost:19000
     region: us-east-1
     bucket: insta-media
+    uploads-bucket: insta-uploads
     access-key: insta
     secret-key: insta-dev-secret
     path-style: true

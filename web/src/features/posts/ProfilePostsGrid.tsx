@@ -1,8 +1,19 @@
 // Grid ported from vibeX src/pages/Profile.tsx (MIT, see THIRD_PARTY_NOTICES.md).
-import { Camera, Copy } from "lucide-react";
+import { AlertCircle, Camera, Copy, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
-import { useProfilePosts } from "./postsApi";
+import { BlurhashCanvas } from "@/media/PostImage";
+import { useProfilePosts, type PostGridPage } from "./postsApi";
+
+function tileLabel(item: PostGridPage["items"][number]): string {
+  if (item.status === "PROCESSING") {
+    return "Post, processing";
+  }
+  if (item.status === "FAILED") {
+    return "Post, failed to publish";
+  }
+  return item.mediaCount > 1 ? `Post with ${item.mediaCount} photos` : "Post";
+}
 
 /** Three square thumbnails per row, newest first, loading more on scroll. */
 export function ProfilePostsGrid({ username }: { username: string }) {
@@ -34,15 +45,31 @@ export function ProfilePostsGrid({ username }: { username: string }) {
           <li key={item.id}>
             <Link
               to={`/p/${item.id}`}
-              aria-label={item.mediaCount > 1 ? `Post with ${item.mediaCount} photos` : "Post"}
+              aria-label={tileLabel(item)}
               className="group relative block aspect-square overflow-hidden bg-muted"
             >
-              <img
-                src={item.thumbnailUrl}
-                alt=""
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform group-hover:scale-105"
-              />
+              {item.status === "PUBLISHED" && item.blurhash && (
+                <BlurhashCanvas hash={item.blurhash} className="absolute inset-0 h-full w-full" />
+              )}
+              {item.status === "PUBLISHED" && item.thumbnailUrl && (
+                <img
+                  src={item.thumbnailUrl}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="relative h-full w-full object-cover transition-transform group-hover:scale-105"
+                />
+              )}
+              {item.status === "PROCESSING" && (
+                <span className="flex h-full items-center justify-center text-muted-foreground">
+                  <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                </span>
+              )}
+              {item.status === "FAILED" && (
+                <span className="flex h-full items-center justify-center text-destructive">
+                  <AlertCircle className="h-6 w-6" aria-hidden="true" />
+                </span>
+              )}
               {item.mediaCount > 1 && (
                 <Copy className="absolute right-2 top-2 h-5 w-5 text-white drop-shadow" />
               )}

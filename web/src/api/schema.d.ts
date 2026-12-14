@@ -236,7 +236,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A user's posts for the profile grid, newest first */
+        /** A user's posts for the profile grid, newest first; your own include PROCESSING and FAILED posts */
         get: operations["grid"];
         put?: never;
         post?: never;
@@ -439,6 +439,11 @@ export interface components {
             /** @description At most 2,200 characters, stored exactly as sent */
             caption?: string | null;
         };
+        ImageVariant: {
+            /** Format: int32 */
+            width: number;
+            url: string;
+        };
         Post: {
             id: string;
             author: components["schemas"]["UserSummary"];
@@ -452,10 +457,32 @@ export interface components {
             likedByMe: boolean;
             /** Format: int64 */
             commentCount: number;
+            /**
+             * @description Only the author ever sees PROCESSING or FAILED posts
+             * @enum {string}
+             */
+            status: "PROCESSING" | "PUBLISHED" | "FAILED";
+            /** @description Why processing failed, for the author; null unless FAILED */
+            failureReason: string | null;
         };
         PostMedia: {
             id: string;
-            url: string;
+            /** @description The largest image; null while the upload is being processed */
+            url: string | null;
+            /**
+             * Format: int32
+             * @description Upright width in pixels, once processed
+             */
+            width: number | null;
+            /**
+             * Format: int32
+             * @description Upright height in pixels, once processed
+             */
+            height: number | null;
+            /** @description BlurHash placeholder, once processed */
+            blurhash: string | null;
+            /** @description Every processed size, narrowest first (for srcset); empty until processed */
+            variants: components["schemas"]["ImageVariant"][];
         };
         UserSummary: {
             id: string;
@@ -482,7 +509,8 @@ export interface components {
             contentType: string;
             /** Format: int64 */
             sizeBytes: number;
-            url: string;
+            /** @description Public URL of an avatar upload; null for post images, which are private until processed */
+            url: string | null;
         };
         UploadUrlRequest: {
             /** @enum {string} */
@@ -492,6 +520,11 @@ export interface components {
              * @description 1 to 20,971,520 bytes
              */
             sizeBytes: number;
+            /**
+             * @description What the image is for, default post. Post images stay private until processed; avatars are served as uploaded.
+             * @enum {string|null}
+             */
+            purpose?: "post" | "avatar" | null;
         };
         UploadUrlResponse: {
             mediaId: string;
@@ -541,9 +574,14 @@ export interface components {
         };
         PostGridItem: {
             id: string;
-            thumbnailUrl: string;
+            /** @description A square-tile sized image; null while the post is processed */
+            thumbnailUrl: string | null;
             /** Format: int32 */
             mediaCount: number;
+            /** @enum {string} */
+            status: "PROCESSING" | "PUBLISHED" | "FAILED";
+            /** @description BlurHash placeholder of the first image, once processed */
+            blurhash: string | null;
         };
         PostGridPage: {
             items: components["schemas"]["PostGridItem"][];
@@ -818,7 +856,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Media not uploaded yet or already in use */
+            /** @description Media not uploaded yet, already in use, or uploaded for a post */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -869,7 +907,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new post */
+            /** @description The new post, PROCESSING: others see it once its images are processed */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1634,7 +1672,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description No such post */
+            /** @description No such post, or someone else's post that is not published */
             404: {
                 headers: {
                     [name: string]: unknown;

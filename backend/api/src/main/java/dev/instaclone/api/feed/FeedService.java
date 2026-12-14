@@ -23,15 +23,16 @@ public class FeedService {
      * the (author_id, id desc) index), merged newest first. Cost grows with the number of follows,
      * which is the point of the baseline. The obvious {@code author_id IN (followees)} form gets a
      * nested-loop plan that compares every recent post with every followee (seconds at 2,000
-     * follows); see docs/architecture/feed.md.
+     * follows); see docs/architecture/feed.md. Posts not yet published only appear in their
+     * author's own feed.
      */
     private static final String FEED_SQL = """
             SELECT p.*
-            FROM (SELECT f.followee_id AS id FROM follows f WHERE f.follower_id = :me
-                  UNION ALL SELECT :me) a
+            FROM (SELECT f.followee_id AS id FROM follows f WHERE f.follower_id = :viewer
+                  UNION ALL SELECT :viewer) a
             CROSS JOIN LATERAL (
                 SELECT %s FROM posts
-                WHERE author_id = a.id%s
+                WHERE author_id = a.id AND %s%s
                 ORDER BY id DESC
                 LIMIT :fetch) p
             ORDER BY p.id DESC
@@ -57,8 +58,8 @@ public class FeedService {
                 .lowCardinalityKeyValue("strategy", "naive");
         return observation.observe(() -> {
             JdbcClient.StatementSpec statement = jdbc.sql(FEED_SQL.formatted(PostHydrator.COLUMNS,
-                            cursor == null ? "" : "\n  AND id < :after"))
-                    .param("me", readerId)
+                            PostHydrator.VISIBLE_TO_VIEWER, cursor == null ? "" : "\n  AND id < :after"))
+                    .param("viewer", readerId)
                     .param("fetch", limit + 1);
             if (cursor != null) {
                 statement = statement.param("after", cursor.id());

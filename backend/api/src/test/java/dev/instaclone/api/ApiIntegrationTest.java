@@ -3,6 +3,7 @@ package dev.instaclone.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.instaclone.common.id.IdGenerator;
+import dev.instaclone.common.media.PostPublisher;
 import dev.instaclone.common.test.Http;
 import dev.instaclone.common.test.SharedMinio;
 import dev.instaclone.common.test.SharedPostgres;
@@ -22,6 +23,7 @@ import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,6 +52,12 @@ public abstract class ApiIntegrationTest {
 
     @Autowired
     private IdGenerator testIds;
+
+    @Autowired
+    private PostPublisher testPublisher;
+
+    @Autowired
+    private TransactionTemplate testTransactions;
 
     @LocalServerPort
     protected int port;
@@ -94,11 +102,20 @@ public abstract class ApiIntegrationTest {
                 body.get("accessToken").asString(), refreshCookie(response));
     }
 
-    /** Uploads a small image as {@code account} through the real presigned flow; returns the UPLOADED media id. */
+    /** Uploads a small post image as {@code account} through the real presigned flow; returns the UPLOADED media id. */
     protected long uploadAndConfirm(TestAccount account) {
+        return uploadAndConfirm(account, "post");
+    }
+
+    /** Like {@link #uploadAndConfirm(TestAccount)} for an avatar (public bucket). */
+    protected long uploadAvatarAndConfirm(TestAccount account) {
+        return uploadAndConfirm(account, "avatar");
+    }
+
+    private long uploadAndConfirm(TestAccount account, String purpose) {
         byte[] image = "test image bytes".getBytes();
         JsonNode ticket = json(post("/api/v1/media/upload-urls",
-                Map.of("contentType", "image/jpeg", "sizeBytes", image.length),
+                Map.of("contentType", "image/jpeg", "sizeBytes", image.length, "purpose", purpose),
                 "Authorization", "Bearer " + account.accessToken()));
         HttpResponse<String> put = Http.send(HttpRequest.newBuilder(URI.create(ticket.get("uploadUrl").asString()))
                 .header("Content-Type", "image/jpeg")
@@ -110,6 +127,15 @@ public abstract class ApiIntegrationTest {
         assertThat(post("/api/v1/media/" + mediaId + "/confirm", null, "Authorization", "Bearer " + account.accessToken())
                 .statusCode()).isEqualTo(200);
         return Long.parseLong(mediaId);
+    }
+
+    /**
+     * Publishes a post the way the worker does once its images are processed (no worker runs in
+     * api tests): PROCESSING -> PUBLISHED, counted in post_count, post.published enqueued.
+     */
+    protected void publish(String postId) {
+        testTransactions.executeWithoutResult(status -> assertThat(testPublisher.publish(Long.parseLong(postId)))
+                .as("post %s was PROCESSING", postId).isTrue());
     }
 
     /** A user row straight in the database (no password, no tokens): for tests that need many users fast. */

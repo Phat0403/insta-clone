@@ -45,6 +45,20 @@ class CommentIT extends ApiIntegrationTest {
     }
 
     @Test
+    void nobodyElseCanCommentOnOrReadCommentsOfAPostBeforeItIsPublished() {
+        TestAccount ana = signup();
+        TestAccount bob = signup();
+        String postId = createProcessingPost(ana);
+
+        assertProblem(comment(bob, postId, "first!"), 404, "/problems/post-not-found");
+        assertProblem(getAuthenticated("/api/v1/posts/" + postId + "/comments", bob.accessToken()), 404,
+                "/problems/post-not-found");
+        assertThat(comment(ana, postId, "note to self").statusCode()).as("the author still can").isEqualTo(201);
+        assertThat(jdbc.queryForObject("select count(*) from comments where post_id = ?", Long.class,
+                Long.parseLong(postId))).isEqualTo(1);
+    }
+
+    @Test
     void rejectsBlankAndTooLongCommentsAndMissingPosts() {
         TestAccount ana = signup();
         String postId = createPost(ana);
@@ -181,7 +195,14 @@ class CommentIT extends ApiIntegrationTest {
         return sqlStatements.count() - before;
     }
 
+    /** A published post (as the worker leaves it once its image is processed). */
     private String createPost(TestAccount author) {
+        String postId = createProcessingPost(author);
+        publish(postId);
+        return postId;
+    }
+
+    private String createProcessingPost(TestAccount author) {
         HttpResponse<String> response = post("/api/v1/posts",
                 Map.of("mediaIds", List.of(Long.toString(uploadAndConfirm(author)))),
                 "Authorization", "Bearer " + author.accessToken());

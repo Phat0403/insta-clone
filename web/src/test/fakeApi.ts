@@ -9,6 +9,19 @@ export function json(status: number, body: unknown): Response {
   });
 }
 
+/** A post image as the API returns it; unprocessed (served as uploaded) unless overridden. */
+export function postMedia(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    url: `http://img.test/originals/${id}`,
+    width: null,
+    height: null,
+    blurhash: null,
+    variants: [],
+    ...overrides,
+  };
+}
+
 export function session(username: string, accessToken = `token-${username}`) {
   return { accessToken, expiresIn: 900, user: { id: "1", username } };
 }

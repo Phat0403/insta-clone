@@ -7,7 +7,10 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Card } from "@/components/ui/card";
 import { timeAgo } from "@/lib/timeAgo";
 import { cn } from "@/lib/utils";
+import { carouselAspectRatio } from "@/media/imageSizing";
+import { PostImage } from "@/media/PostImage";
 import { LikeButton } from "./LikeButton";
+import { PostStatusPanel } from "./PostStatus";
 import type { Post } from "./postsApi";
 
 export function PostAuthorHeader({ post }: { post: Post }) {
@@ -30,7 +33,11 @@ export function PostCard({ post }: { post: Post }) {
           <time dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>
         </Link>
       </div>
-      <Carousel post={post} className="aspect-[4/5]" />
+      {post.status === "PUBLISHED" ? (
+        <Carousel post={post} className="aspect-[4/5]" />
+      ) : (
+        <PostStatusPanel post={post} />
+      )}
       <div className="space-y-2 p-3">
         <LikeButton post={post} />
         {post.caption && (
@@ -55,21 +62,27 @@ export function PostCard({ post }: { post: Post }) {
   );
 }
 
+/**
+ * The photos. The box takes the first photo's stored aspect ratio (within Instagram's limits)
+ * before anything loads, so nothing shifts; `className` sets the ratio for older images without
+ * stored sizes.
+ */
 export function Carousel({ post, className }: { post: Post; className?: string }) {
   const [index, setIndex] = useState(0);
   const count = post.media.length;
   const current = post.media[index]!;
+  const aspectRatio = carouselAspectRatio(post.media);
 
   return (
     <div
       className={cn("relative aspect-square bg-muted", className)}
+      style={aspectRatio ? { aspectRatio } : undefined}
       aria-roledescription="carousel"
     >
-      <img
-        src={current.url}
+      <PostImage
+        key={current.id}
+        media={current}
         alt={`Photo ${index + 1} of ${count} by ${post.author.username}`}
-        loading="lazy"
-        className="h-full w-full object-cover"
       />
       {count > 1 && (
         <>

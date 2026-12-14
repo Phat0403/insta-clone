@@ -96,6 +96,11 @@ public class ApiProblem extends RuntimeException {
                 "This media item is already used by a post or an avatar.", List.of(), null);
     }
 
+    public static ApiProblem mediaNotForAvatar() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/media-not-for-avatar", "Not an avatar upload",
+                "This image was uploaded for a post. Upload avatars with purpose \"avatar\".", List.of(), null);
+    }
+
     public static ApiProblem cannotFollowSelf() {
         return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/cannot-follow-self", "Cannot follow yourself",
                 "You cannot follow your own account.", List.of(), null);

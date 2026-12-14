@@ -33,6 +33,7 @@
         <bouncycastle.version>1.87</bouncycastle.version>
         <datasource-proxy.version>1.11.1</datasource-proxy.version>
         <awssdk.version>2.60.4</awssdk.version>
+        <vips-ffm.version>1.11.2</vips-ffm.version>
     </properties>
 
     <dependencyManagement>

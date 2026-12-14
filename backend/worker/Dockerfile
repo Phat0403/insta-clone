@@ -16,12 +16,16 @@ ARG REVISION=dev
 RUN sh ./mvnw -B -q -ntp -Dmaven.repo.local=/m2/repository -pl worker -am package -DskipTests -Drevision.sha=${REVISION}
 
 FROM eclipse-temurin:25-jre-alpine
-RUN addgroup -S app && adduser -S app -G app
+# libvips for image processing (called through the FFM API); the base package covers JPEG, PNG and WebP.
+RUN apk add --no-cache vips && addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /src/worker/target/worker.jar app.jar
 USER app
 # Internal management port only.
 EXPOSE 8081
+# VIPS_CONCURRENCY: one libvips thread per image; the worker renders two images at once
+# (app.media.processing.concurrency), which fills the VM's two vCPUs.
 ENV SERVER_PORT=8081 \
+    VIPS_CONCURRENCY=1 \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/app.jar"]

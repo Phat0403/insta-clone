@@ -25,6 +25,7 @@
 - [ ] 4.3 Deploy the collector to the demo VM (via the deployment pipeline's overlay discovery, or manually with `docker compose -f compose.prod.otel.yaml up -d` if the pipeline is not yet in place); verify in Grafana Cloud that API traces, `http_server_requests_seconds` metrics and API/Caddy logs from `demo` arrive and that searching logs by a trace id returns that request's lines.
 - [ ] 4.4 Verify resilience: stop the collector on the VM, drive 5 minutes of requests (simple loop or k6 smoke), confirm all succeed and container memory stays below its limit, restart the collector and confirm export resumes; record the result in `docs/observability.md`.
 - [ ] 4.5 Add the job queue panels (backlog, lag = `jobs.oldest.age`, executions by outcome, dead) to the dashboards as code, moved here from `add-outbox-job-queue`; verify the panels show data from a local run with the collector, and that a `demo-jobs` request (see `docs/runbooks/job-queue.md`) appears in Grafana Cloud as one trace with the request span and its `job demo.echo` span.
+- [ ] 4.6 Add media pipeline panels (`posts.upload_to_visible` p50/p95, `media.process` duration, `post.process-media` backlog and dead) to the dashboards as code, moved here from `add-media-processing-pipeline`; verify on the demo that creating a post shows one trace in Grafana Cloud with the create-post request span, `job post.process-media` with its `media.process` children, and `job post.published`.
 
 ## 5. Documentation
 

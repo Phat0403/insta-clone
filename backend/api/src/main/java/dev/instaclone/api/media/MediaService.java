@@ -27,12 +27,15 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 /**
  * Upload lifecycle: issue a presigned PUT ({@code PENDING}), confirm against storage
  * ({@code UPLOADED}), and attach/detach for the posts and avatars that use media. Image bytes
- * never pass through the API.
+ * never pass through the API. Post images go to the private uploads bucket (the worker publishes
+ * processed copies); avatars go to the public bucket as uploaded.
  */
 @Service
 public class MediaService {
 
     static final String UPLOAD_RULE = "upload-user";
+    public static final String PURPOSE_POST = "post";
+    public static final String PURPOSE_AVATAR = "avatar";
 
     private final JdbcClient jdbc;
     private final S3Client s3;
@@ -55,8 +58,11 @@ public class MediaService {
         this.clock = clock;
     }
 
-    public UploadTicket issueUpload(long ownerId, String contentType, Long sizeBytes) {
-        List<FieldError> errors = new ArrayList<>(2);
+    public UploadTicket issueUpload(long ownerId, String contentType, Long sizeBytes, String purpose) {
+        List<FieldError> errors = new ArrayList<>(3);
+        if (purpose != null && !purpose.equals(PURPOSE_POST) && !purpose.equals(PURPOSE_AVATAR)) {
+            errors.add(new FieldError("purpose", "Use post or avatar"));
+        }
         if (contentType == null || !media.allowedTypes().contains(contentType)) {
             errors.add(new FieldError("contentType", "Use one of: " + String.join(", ", media.allowedTypes())));
         }
@@ -73,14 +79,16 @@ public class MediaService {
 
         long mediaId = ids.next();
         String key = MediaKeys.original(mediaId);
+        String location = PURPOSE_AVATAR.equals(purpose) ? StorageProperties.PUBLIC : StorageProperties.UPLOADS;
         jdbc.sql("""
-                INSERT INTO media (id, owner_id, status, content_type, declared_size, object_key, created_at)
-                VALUES (:id, :owner, 'PENDING', :type, :size, :key, :now)""")
+                INSERT INTO media (id, owner_id, status, content_type, declared_size, object_key, original_bucket, created_at)
+                VALUES (:id, :owner, 'PENDING', :type, :size, :key, :location, :now)""")
                 .param("id", mediaId)
                 .param("owner", ownerId)
                 .param("type", contentType)
                 .param("size", sizeBytes)
                 .param("key", key)
+                .param("location", location)
                 .param("now", Timestamp.from(clock.instant()))
                 .update();
 
@@ -88,7 +96,7 @@ public class MediaService {
         PresignedPutObjectRequest presigned = presigner.presignPutObject(presign -> presign
                 .signatureDuration(media.uploadUrlTtl())
                 .putObjectRequest(PutObjectRequest.builder()
-                        .bucket(storage.bucket())
+                        .bucket(storage.bucketFor(location))
                         .key(key)
                         .contentType(contentType)
                         .contentLength(sizeBytes)
@@ -112,7 +120,7 @@ public class MediaService {
         }
         HeadObjectResponse head;
         try {
-            head = s3.headObject(request -> request.bucket(storage.bucket()).key(row.objectKey()));
+            head = s3.headObject(request -> request.bucket(row.bucket(storage)).key(row.objectKey()));
         } catch (S3Exception e) {
             // HEAD has no body, so a missing object is just a 404 status.
             if (e.statusCode() == 404) {
@@ -121,7 +129,7 @@ public class MediaService {
             throw e;
         }
         if (!row.contentType().equals(head.contentType()) || head.contentLength() > media.maxSizeBytes()) {
-            s3.deleteObject(request -> request.bucket(storage.bucket()).key(row.objectKey()));
+            s3.deleteObject(request -> request.bucket(row.bucket(storage)).key(row.objectKey()));
             throw ApiProblem.uploadMismatch();
         }
         jdbc.sql("UPDATE media SET status = 'UPLOADED', size_bytes = :size, uploaded_at = :now WHERE id = :id")
@@ -129,18 +137,20 @@ public class MediaService {
                 .param("now", Timestamp.from(clock.instant()))
                 .param("id", mediaId)
                 .update();
-        return item(new Row(row.id(), "UPLOADED", row.contentType(), head.contentLength(), row.objectKey()));
+        return item(new Row(row.id(), "UPLOADED", row.contentType(), head.contentLength(), row.objectKey(),
+                row.location()));
     }
 
     /**
-     * Marks the owner's uploaded, unattached media as in use (by an avatar or a post), inside the
-     * caller's transaction. Fails with 404 when missing or not owned (no probing other users' ids),
-     * 409 when still pending or already in use.
+     * Marks the owner's uploaded, unattached avatar upload as in use, inside the caller's
+     * transaction. Fails with 404 when missing or not owned (no probing other users' ids), 409 when
+     * still pending, already in use, or uploaded for a post (private, never served as is).
      */
-    public void attach(long ownerId, long mediaId) {
+    public void attachAvatar(long ownerId, long mediaId) {
         int updated = jdbc.sql("""
                 UPDATE media SET attached_at = :now, detached_at = NULL
-                WHERE id = :id AND owner_id = :owner AND status = 'UPLOADED' AND attached_at IS NULL""")
+                WHERE id = :id AND owner_id = :owner AND status = 'UPLOADED' AND attached_at IS NULL
+                  AND original_bucket = 'public'""")
                 .param("now", Timestamp.from(clock.instant()))
                 .param("id", mediaId)
                 .param("owner", ownerId)
@@ -149,7 +159,10 @@ public class MediaService {
             return;
         }
         Row row = find(ownerId, mediaId).orElseThrow(ApiProblem::mediaNotFound);
-        throw row.uploaded() ? ApiProblem.mediaInUse() : ApiProblem.mediaNotUploaded();
+        if (!row.uploaded()) {
+            throw ApiProblem.mediaNotUploaded();
+        }
+        throw StorageProperties.PUBLIC.equals(row.location()) ? ApiProblem.mediaInUse() : ApiProblem.mediaNotForAvatar();
     }
 
     /**
@@ -182,16 +195,6 @@ public class MediaService {
         throw pending > 0 ? ApiProblem.mediaNotUploaded() : ApiProblem.mediaInUse();
     }
 
-    /** Releases every media item of a post (it is being deleted). */
-    public void detachPost(long postId) {
-        jdbc.sql("""
-                UPDATE media SET attached_at = NULL, detached_at = :now
-                WHERE id IN (SELECT media_id FROM post_media WHERE post_id = :post)""")
-                .param("now", Timestamp.from(clock.instant()))
-                .param("post", postId)
-                .update();
-    }
-
     /** Releases media so the cleanup job deletes it after the grace period. */
     public void detach(long mediaId) {
         jdbc.sql("UPDATE media SET attached_at = NULL, detached_at = :now WHERE id = :id")
@@ -201,16 +204,20 @@ public class MediaService {
     }
 
     private Optional<Row> find(long ownerId, long mediaId) {
-        return jdbc.sql("SELECT id, status, content_type, size_bytes, object_key FROM media WHERE id = :id AND owner_id = :owner")
+        return jdbc.sql("""
+                SELECT id, status, content_type, size_bytes, object_key, original_bucket
+                FROM media WHERE id = :id AND owner_id = :owner""")
                 .param("id", mediaId)
                 .param("owner", ownerId)
                 .query((rs, i) -> new Row(rs.getLong("id"), rs.getString("status"), rs.getString("content_type"),
-                        (Long) rs.getObject("size_bytes"), rs.getString("object_key")))
+                        (Long) rs.getObject("size_bytes"), rs.getString("object_key"), rs.getString("original_bucket")))
                 .optional();
     }
 
+    /** Post uploads are private, so they have no URL; avatars are served as uploaded. */
     private MediaItem item(Row row) {
-        return new MediaItem(row.id(), row.status(), row.contentType(), row.sizeBytes(), media.publicUrl(row.objectKey()));
+        String url = StorageProperties.PUBLIC.equals(row.location()) ? media.publicUrl(row.objectKey()) : null;
+        return new MediaItem(row.id(), row.status(), row.contentType(), row.sizeBytes(), url);
     }
 
     /** {@code content-type} -> {@code Content-Type}, the spelling clients copy into their request. */
@@ -224,17 +231,22 @@ public class MediaService {
         return result.toString();
     }
 
-    private record Row(long id, String status, String contentType, Long sizeBytes, String objectKey) {
+    /** {@code location}: {@code media.original_bucket}. */
+    private record Row(long id, String status, String contentType, Long sizeBytes, String objectKey, String location) {
 
         boolean uploaded() {
             return "UPLOADED".equals(status);
+        }
+
+        String bucket(StorageProperties storage) {
+            return storage.bucketFor(location);
         }
     }
 
     public record UploadTicket(long mediaId, String uploadUrl, Map<String, String> headers, Instant expiresAt) {
     }
 
-    /** Only ever built for UPLOADED media, so it always has a public URL. */
+    /** {@code url}: null for post uploads, which are private until processed. */
     public record MediaItem(long id, String status, String contentType, Long sizeBytes, String url) {
     }
 }

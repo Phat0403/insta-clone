@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.instaclone.api.ApiIntegrationTest;
 import dev.instaclone.api.SqlStatementCounter;
+import dev.instaclone.common.media.PostPublisher;
 import dev.instaclone.common.test.Http;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @Import(SqlStatementCounter.Config.class)
@@ -29,6 +31,12 @@ class PostIT extends ApiIntegrationTest {
 
     @Autowired
     SqlStatementCounter sqlStatements;
+
+    @Autowired
+    PostPublisher publisher;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Test
     void createsACarouselPostInTheGivenOrder() {
@@ -45,9 +53,70 @@ class PostIT extends ApiIntegrationTest {
         assertThat(post.get("caption").asString()).isEqualTo("Sunset");
         assertThat(post.get("media").valueStream().map(m -> m.get("id").asString()))
                 .containsExactly(Long.toString(b), Long.toString(a), Long.toString(c));
-        assertThat(post.get("media").get(0).get("url").asString()).endsWith("/originals/" + b);
         assertThat(post.get("author").get("username").asString()).isEqualTo(ana.username());
+        // Processed in the background: private originals have no URL, and others cannot see it yet.
+        assertThat(post.get("status").asString()).isEqualTo("PROCESSING");
+        assertThat(post.get("media").get(0).get("url").isNull()).isTrue();
+        assertThat(post.get("media").get(0).get("variants")).isEmpty();
+        assertThat(processingJobs(post.get("id").asString())).isEqualTo(1);
+        assertThat(postCount(ana)).as("counts published posts").isZero();
+    }
+
+    @Test
+    void aProcessingOrFailedPostIsTheAuthorsAlone() {
+        TestAccount ana = signup();
+        TestAccount bob = signup();
+        String processing = json(create(ana, List.of(uploadAndConfirm(ana)), "soon")).get("id").asString();
+        String failed = json(create(ana, List.of(uploadAndConfirm(ana)), "broken")).get("id").asString();
+        transactions.executeWithoutResult(status -> publisher.fail(Long.parseLong(failed), "This image could not be read."));
+
+        assertThat(json(getAuthenticated("/api/v1/posts/" + processing, ana.accessToken())).get("status").asString())
+                .isEqualTo("PROCESSING");
+        JsonNode failedForAuthor = json(getAuthenticated("/api/v1/posts/" + failed, ana.accessToken()));
+        assertThat(failedForAuthor.get("status").asString()).isEqualTo("FAILED");
+        assertThat(failedForAuthor.get("failureReason").asString()).isEqualTo("This image could not be read.");
+        assertThat(grid(ana, "").get("items").valueStream().map(item -> item.get("status").asString()))
+                .containsExactly("FAILED", "PROCESSING");
+        for (String postId : List.of(processing, failed)) {
+            assertProblem(getAuthenticated("/api/v1/posts/" + postId, bob.accessToken()), 404, "/problems/post-not-found");
+        }
+        assertThat(gridAs(bob, ana, "").get("items")).isEmpty();
+
+        publish(processing);
+
+        assertThat(json(getAuthenticated("/api/v1/posts/" + processing, bob.accessToken())).get("status").asString())
+                .isEqualTo("PUBLISHED");
+        assertThat(ids(gridAs(bob, ana, ""))).containsExactly(processing);
         assertThat(postCount(ana)).isEqualTo(1);
+    }
+
+    @Test
+    void processedImagesAreServedFromTheirVariants() {
+        TestAccount ana = signup();
+        long media = uploadAndConfirm(ana);
+        String postId = json(create(ana, List.of(media), "done")).get("id").asString();
+        // What the worker records for a 4000 x 3000 photo.
+        jdbc.update("""
+                update media set processing_state = 'PROCESSED', content_sha256 = decode('ab', 'hex'), width = 4000,
+                       height = 3000, blurhash = 'LKO2?U%2Tw=w]~RBVZRi};RPxuwH', variants = cast(? as jsonb)
+                where id = ?""", """
+                [{"name":"master","width":1440,"height":1080,"key":"m/ab/v1/master.webp"},
+                 {"name":"w1080","width":1080,"height":810,"key":"m/ab/v1/w1080.webp"},
+                 {"name":"w640","width":640,"height":480,"key":"m/ab/v1/w640.webp"},
+                 {"name":"w320","width":320,"height":240,"key":"m/ab/v1/w320.webp"}]""", media);
+        publish(postId);
+
+        JsonNode image = json(getAuthenticated("/api/v1/posts/" + postId, signup().accessToken())).get("media").get(0);
+
+        assertThat(image.get("url").asString()).endsWith("/m/ab/v1/master.webp");
+        assertThat(image.get("width").asInt()).isEqualTo(4000);
+        assertThat(image.get("height").asInt()).isEqualTo(3000);
+        assertThat(image.get("blurhash").asString()).isEqualTo("LKO2?U%2Tw=w]~RBVZRi};RPxuwH");
+        assertThat(image.get("variants").valueStream().map(v -> v.get("width").asInt())).containsExactly(320, 640, 1080, 1440);
+        assertThat(image.get("variants").get(0).get("url").asString()).endsWith("/m/ab/v1/w320.webp");
+        JsonNode tile = grid(ana, "").get("items").get(0);
+        assertThat(tile.get("thumbnailUrl").asString()).endsWith("/m/ab/v1/w640.webp");
+        assertThat(tile.get("blurhash").asString()).isEqualTo("LKO2?U%2Tw=w]~RBVZRi};RPxuwH");
     }
 
     @Test
@@ -59,7 +128,6 @@ class PostIT extends ApiIntegrationTest {
 
         assertThat(noCaption.get("caption").asString()).isEmpty();
         assertThat(spaced.get("caption").asString()).isEqualTo("  two  spaces \n<b>not html</b>  ");
-        assertThat(postCount(ana)).isEqualTo(2);
     }
 
     @Test
@@ -70,7 +138,7 @@ class PostIT extends ApiIntegrationTest {
         assertProblem(create(ana, List.of(), "x"), 400, "/problems/validation");
         assertProblem(create(ana, List.of(a, a), "x"), 400, "/problems/validation");
         assertProblem(create(ana, List.of(a), "x".repeat(2_201)), 400, "/problems/validation");
-        assertThat(postCount(ana)).isZero();
+        assertThat(postRows(ana)).isZero();
         assertThat(attached(a)).isFalse();
     }
 
@@ -80,10 +148,12 @@ class PostIT extends ApiIntegrationTest {
         long uploaded = uploadAndConfirm(ana);
         long pending = Long.parseLong(json(post("/api/v1/media/upload-urls", Map.of("contentType", "image/png", "sizeBytes", 5),
                 "Authorization", "Bearer " + ana.accessToken())).get("mediaId").asString());
+        long jobsBefore = allProcessingJobs();
 
         assertProblem(create(ana, List.of(uploaded, pending), "x"), 409, "/problems/media-not-uploaded");
 
         assertNothingCreated(ana, uploaded);
+        assertThat(allProcessingJobs()).as("no processing scheduled for a failed create").isEqualTo(jobsBefore);
     }
 
     @Test
@@ -108,14 +178,15 @@ class PostIT extends ApiIntegrationTest {
 
         assertProblem(create(ana, List.of(fresh, used), "second"), 409, "/problems/media-in-use");
 
-        assertThat(postCount(ana)).isEqualTo(1);
+        assertThat(postRows(ana)).isEqualTo(1);
         assertThat(attached(fresh)).isFalse();
     }
 
     @Test
-    void anyoneSignedInCanReadAPost() {
+    void anyoneSignedInCanReadAPublishedPost() {
         TestAccount ana = signup();
         String postId = json(create(ana, List.of(uploadAndConfirm(ana)), "hi")).get("id").asString();
+        publish(postId);
 
         HttpResponse<String> response = getAuthenticated("/api/v1/posts/" + postId, signup().accessToken());
 
@@ -134,6 +205,8 @@ class PostIT extends ApiIntegrationTest {
         long a = uploadAndConfirm(ana);
         long b = uploadAndConfirm(ana);
         String postId = json(create(ana, List.of(a, b), "bye")).get("id").asString();
+        publish(postId);
+        assertThat(postCount(ana)).isEqualTo(1);
 
         HttpResponse<String> deleted = delete(ana, postId);
 
@@ -141,17 +214,34 @@ class PostIT extends ApiIntegrationTest {
         assertProblem(getAuthenticated("/api/v1/posts/" + postId, ana.accessToken()), 404, "/problems/post-not-found");
         assertThat(grid(ana, "").get("items")).isEmpty();
         assertThat(postCount(ana)).isZero();
-        for (long media : List.of(a, b)) {
-            assertThat(jdbc.queryForMap("select attached_at is null as free, detached_at is not null as released from media where id = ?", media))
-                    .containsEntry("free", true).containsEntry("released", true);
-        }
+        // An image belongs to one post: its rows go now, and a job deletes the stored objects.
+        assertThat(jdbc.queryForObject("select count(*) from media where id in (?, ?)", Integer.class, a, b)).isZero();
+        assertThat(jdbc.queryForList("""
+                select jsonb_path_query(payload, '$.originals[*].key') #>> '{}' from jobs
+                where type = 'media.cleanup' and payload @> cast(? as jsonb)""", String.class,
+                "{\"originals\": [{\"location\": \"uploads\", \"key\": \"originals/" + a + "\"}]}"))
+                .containsExactlyInAnyOrder("originals/" + a, "originals/" + b);
         assertProblem(delete(ana, postId), 404, "/problems/post-not-found");
+    }
+
+    @Test
+    void deletingAPostThatIsStillProcessingLeavesTheCountAlone() {
+        TestAccount ana = signup();
+        String published = json(create(ana, List.of(uploadAndConfirm(ana)), "kept")).get("id").asString();
+        publish(published);
+        String processing = json(create(ana, List.of(uploadAndConfirm(ana)), "gone")).get("id").asString();
+
+        assertThat(delete(ana, processing).statusCode()).isEqualTo(204);
+
+        assertThat(postCount(ana)).isEqualTo(1);
+        assertThat(ids(grid(ana, ""))).containsExactly(published);
     }
 
     @Test
     void onlyTheAuthorCanDelete() {
         TestAccount ana = signup();
         String postId = json(create(ana, List.of(uploadAndConfirm(ana)), "mine")).get("id").asString();
+        publish(postId);
 
         assertProblem(delete(signup(), postId), 403, "/problems/not-post-author");
         assertThat(getAuthenticated("/api/v1/posts/" + postId, ana.accessToken()).statusCode()).isEqualTo(200);
@@ -173,7 +263,7 @@ class PostIT extends ApiIntegrationTest {
         assertThat(ids(page1)).containsExactlyElementsOf(newestFirst.subList(0, 20));
         assertThat(ids(page2)).containsExactlyElementsOf(newestFirst.subList(20, 25));
         assertThat(page2.get("nextCursor").isNull()).isTrue();
-        assertThat(page1.get("items").get(0).get("thumbnailUrl").asString()).contains("/originals/");
+        assertThat(page1.get("items").get(0).get("thumbnailUrl").isNull()).as("not processed yet").isTrue();
         assertThat(page2.get("items").get(4).get("mediaCount").asInt()).isEqualTo(2);
     }
 
@@ -229,10 +319,22 @@ class PostIT extends ApiIntegrationTest {
     }
 
     private void assertNothingCreated(TestAccount account, long media) {
-        assertThat(postCount(account)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from posts where author_id = ?", Integer.class,
-                Long.parseLong(account.id()))).isZero();
+        assertThat(postRows(account)).isZero();
         assertThat(attached(media)).isFalse();
+    }
+
+    private int postRows(TestAccount account) {
+        return jdbc.queryForObject("select count(*) from posts where author_id = ?", Integer.class,
+                Long.parseLong(account.id()));
+    }
+
+    private long processingJobs(String postId) {
+        return jdbc.queryForObject("select count(*) from jobs where type = 'post.process-media' and state = 'PENDING' "
+                + "and (payload ->> 'postId')::bigint = ?", Long.class, Long.parseLong(postId));
+    }
+
+    private long allProcessingJobs() {
+        return jdbc.queryForObject("select count(*) from jobs where type = 'post.process-media'", Long.class);
     }
 
     private boolean attached(long mediaId) {
@@ -244,7 +346,11 @@ class PostIT extends ApiIntegrationTest {
     }
 
     private JsonNode grid(TestAccount account, String query) {
-        return json(getAuthenticated("/api/v1/users/" + account.username() + "/posts" + query, account.accessToken()));
+        return gridAs(account, account, query);
+    }
+
+    private JsonNode gridAs(TestAccount viewer, TestAccount owner, String query) {
+        return json(getAuthenticated("/api/v1/users/" + owner.username() + "/posts" + query, viewer.accessToken()));
     }
 
     private HttpResponse<String> create(TestAccount account, List<Long> mediaIds, String caption) {

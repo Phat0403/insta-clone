@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { CommentForm, CommentList } from "./Comments";
 import { LikeButton } from "./LikeButton";
 import { Carousel, PostAuthorHeader } from "./PostCard";
+import { PostStatusPanel } from "./PostStatus";
 import { useDeletePost, usePost, type Post } from "./postsApi";
 
 /** `/p/:postId`: the carousel, author, caption, and delete for the author. */
@@ -42,6 +43,7 @@ export function PostPage() {
 
 function PostDetail({ post }: { post: Post }) {
   const { state } = useAuth();
+  const navigate = useNavigate();
   const { author } = post;
   const isAuthor = state.user?.id === author.id;
 
@@ -49,7 +51,14 @@ function PostDetail({ post }: { post: Post }) {
     <div className="mx-auto max-w-4xl">
       <Card className="overflow-hidden">
         <div className="grid md:grid-cols-2">
-          <Carousel post={post} />
+          {post.status === "PUBLISHED" ? (
+            <Carousel post={post} />
+          ) : (
+            <PostStatusPanel
+              post={post}
+              onDeleted={() => navigate(`/${author.username}`, { replace: true })}
+            />
+          )}
           <div className="flex flex-col">
             <div className="flex items-center gap-3 border-b p-4">
               <PostAuthorHeader post={post} />

@@ -24,8 +24,9 @@ management:
   endpoints:
     web:
       exposure:
-        # jobs: dead-job list and requeue for operators; metrics: queue gauges. This port is never routed publicly.
-        include: health, info, jobs, metrics
+        # jobs: dead-job list and requeue; mediabackfill: process pre-pipeline images; metrics: gauges.
+        # This port is never routed publicly.
+        include: health, info, jobs, mediabackfill, metrics
   tracing:
     sampling:
       # Spans are created and propagated; exporting them arrives with the observability change.
@@ -53,3 +54,9 @@ app:
     retry-base: 2s
     retry-cap: 10m
     retention: 7d
+  media:
+    processing:
+      # Images in libvips at once: about 100 MB each at 12 MP (docs/architecture/media-spike.md).
+      concurrency: 2
+      backfill-batch-size: 1000
+      backfill-pause: 1s

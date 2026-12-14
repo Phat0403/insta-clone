@@ -15,6 +15,9 @@ export class UploadError extends Error {
   }
 }
 
+/** Post images stay private until processed; avatars are served as uploaded. */
+export type UploadPurpose = "post" | "avatar";
+
 /**
  * Uploads one image straight to object storage: ask the API for a presigned URL, PUT the file
  * there (XMLHttpRequest, because fetch cannot report upload progress), then confirm.
@@ -22,6 +25,7 @@ export class UploadError extends Error {
  */
 export async function uploadImage(
   file: File,
+  purpose: UploadPurpose,
   onProgress?: (fraction: number) => void,
 ): Promise<Media> {
   if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
@@ -34,7 +38,7 @@ export async function uploadImage(
   const ticket = await readJson<UploadUrlResponse>(
     await apiFetch(
       "/api/v1/media/upload-urls",
-      jsonBody({ contentType: file.type, sizeBytes: file.size }),
+      jsonBody({ contentType: file.type, sizeBytes: file.size, purpose }),
     ),
   );
   await put(ticket, file, onProgress);

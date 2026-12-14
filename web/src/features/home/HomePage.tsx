@@ -8,6 +8,7 @@ import { useAuth } from "@/auth/useAuth";
 import { Button } from "@/components/ui/button";
 import { PostCard } from "@/features/posts/PostCard";
 import { feedKey, type FeedPage } from "@/features/posts/postsApi";
+import { processingPollInterval } from "@/features/posts/processing";
 import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
 
 function useFeed() {
@@ -19,6 +20,9 @@ function useFeed() {
     },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
+    // Your own new post is in your feed while it is processed: refresh until it is published.
+    refetchInterval: (query) =>
+      processingPollInterval(query.state.data?.pages.flatMap((page) => page.items) ?? []),
   });
 }
 

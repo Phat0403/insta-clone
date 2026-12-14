@@ -23,7 +23,7 @@ export function AvatarEditor({ profile }: { profile: Profile }) {
     setError(null);
     setProgress(0);
     try {
-      const media = await uploadImage(file, setProgress);
+      const media = await uploadImage(file, "avatar", setProgress);
       await setAvatar.mutateAsync(media.id);
     } catch (e) {
       setError(

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PASSWORD, publishPost, signupViaApi } from "./support";
+import { PASSWORD, decodedImageWidth, publishPost, signupViaApi } from "./support";
 
 test("follow someone, see their post in the feed, like it there", async ({ page, request }) => {
   const suffix = Date.now().toString(36);
@@ -23,13 +23,9 @@ test("follow someone, see their post in the feed, like it there", async ({ page,
   const card = page.getByRole("article", { name: `Post by ${bob}` });
   await expect(card).toBeVisible();
   await expect(card).toContainText(`Hello from ${bob}`);
-  await expect
-    .poll(() =>
-      card
-        .getByRole("img", { name: `Photo 1 of 1 by ${bob}` })
-        .evaluate((img: HTMLImageElement) => img.naturalWidth),
-    )
-    .toBe(160);
+  expect(await decodedImageWidth(card.getByRole("img", { name: `Photo 1 of 1 by ${bob}` }))).toBe(
+    160,
+  );
 
   const like = card.getByRole("button", { name: "Like" });
   await like.click();

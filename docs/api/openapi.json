@@ -252,7 +252,7 @@
             }
           },
           "409" : {
-            "description" : "Media not uploaded yet or already in use",
+            "description" : "Media not uploaded yet, already in use, or uploaded for a post",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -301,7 +301,7 @@
         },
         "responses" : {
           "201" : {
-            "description" : "The new post",
+            "description" : "The new post, PROCESSING: others see it once its images are processed",
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -958,7 +958,7 @@
     "/api/v1/users/{username}/posts" : {
       "get" : {
         "tags" : [ "post-controller" ],
-        "summary" : "A user's posts for the profile grid, newest first",
+        "summary" : "A user's posts for the profile grid, newest first; your own include PROCESSING and FAILED posts",
         "operationId" : "grid",
         "parameters" : [ {
           "name" : "username",
@@ -1269,7 +1269,7 @@
             }
           },
           "404" : {
-            "description" : "No such post",
+            "description" : "No such post, or someone else's post that is not published",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -1629,6 +1629,19 @@
         },
         "required" : [ "mediaIds" ]
       },
+      "ImageVariant" : {
+        "type" : "object",
+        "properties" : {
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "url", "width" ]
+      },
       "Post" : {
         "type" : "object",
         "properties" : {
@@ -1662,9 +1675,18 @@
           "commentCount" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "Only the author ever sees PROCESSING or FAILED posts",
+            "enum" : [ "PROCESSING", "PUBLISHED", "FAILED" ]
+          },
+          "failureReason" : {
+            "type" : [ "string", "null" ],
+            "description" : "Why processing failed, for the author; null unless FAILED"
           }
         },
-        "required" : [ "author", "caption", "commentCount", "createdAt", "id", "likeCount", "likedByMe", "media" ]
+        "required" : [ "author", "caption", "commentCount", "createdAt", "failureReason", "id", "likeCount", "likedByMe", "media", "status" ]
       },
       "PostMedia" : {
         "type" : "object",
@@ -1673,10 +1695,32 @@
             "type" : "string"
           },
           "url" : {
-            "type" : "string"
+            "type" : [ "string", "null" ],
+            "description" : "The largest image; null while the upload is being processed"
+          },
+          "width" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "Upright width in pixels, once processed"
+          },
+          "height" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "Upright height in pixels, once processed"
+          },
+          "blurhash" : {
+            "type" : [ "string", "null" ],
+            "description" : "BlurHash placeholder, once processed"
+          },
+          "variants" : {
+            "type" : "array",
+            "description" : "Every processed size, narrowest first (for srcset); empty until processed",
+            "items" : {
+              "$ref" : "#/components/schemas/ImageVariant"
+            }
           }
         },
-        "required" : [ "id", "url" ]
+        "required" : [ "blurhash", "height", "id", "url", "variants", "width" ]
       },
       "UserSummary" : {
         "type" : "object",
@@ -1746,7 +1790,8 @@
             "format" : "int64"
           },
           "url" : {
-            "type" : "string"
+            "type" : [ "string", "null" ],
+            "description" : "Public URL of an avatar upload; null for post images, which are private until processed"
           }
         },
         "required" : [ "contentType", "id", "sizeBytes", "status", "url" ]
@@ -1762,6 +1807,11 @@
             "type" : "integer",
             "format" : "int64",
             "description" : "1 to 20,971,520 bytes"
+          },
+          "purpose" : {
+            "type" : [ "string", "null" ],
+            "description" : "What the image is for, default post. Post images stay private until processed; avatars are served as uploaded.",
+            "enum" : [ "post", "avatar" ]
           }
         },
         "required" : [ "contentType", "sizeBytes" ]
@@ -1882,14 +1932,23 @@
             "type" : "string"
           },
           "thumbnailUrl" : {
-            "type" : "string"
+            "type" : [ "string", "null" ],
+            "description" : "A square-tile sized image; null while the post is processed"
           },
           "mediaCount" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PROCESSING", "PUBLISHED", "FAILED" ]
+          },
+          "blurhash" : {
+            "type" : [ "string", "null" ],
+            "description" : "BlurHash placeholder of the first image, once processed"
           }
         },
-        "required" : [ "id", "mediaCount", "thumbnailUrl" ]
+        "required" : [ "blurhash", "id", "mediaCount", "status", "thumbnailUrl" ]
       },
       "PostGridPage" : {
         "type" : "object",

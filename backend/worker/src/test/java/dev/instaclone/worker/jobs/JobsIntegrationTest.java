@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         "app.jobs.metrics-interval=1h"})
 @ImportTestcontainers(SharedPostgres.class)
 @Import(JobsIntegrationTest.Spans.class)
-abstract class JobsIntegrationTest {
+public abstract class JobsIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Spans {
@@ -59,31 +59,31 @@ abstract class JobsIntegrationTest {
     }
 
     @Autowired
-    JobStore store;
+    protected JobStore store;
 
     @Autowired
-    JobQueue queue;
+    protected JobQueue queue;
 
     @Autowired
-    JobsProperties properties;
+    protected JobsProperties properties;
 
     @Autowired
-    TransactionTemplate transactions;
+    protected TransactionTemplate transactions;
 
     @Autowired
-    TraceContexts traces;
+    protected TraceContexts traces;
 
     @Autowired
-    Tracer tracer;
+    protected Tracer tracer;
 
     @Autowired
-    MeterRegistry meters;
+    protected MeterRegistry meters;
 
     @Autowired
-    JdbcTemplate jdbc;
+    protected JdbcTemplate jdbc;
 
     @Autowired
-    JobMaintenance maintenance;
+    protected JobMaintenance maintenance;
 
     private final List<JobRunner> runners = new ArrayList<>();
 
@@ -98,7 +98,7 @@ abstract class JobsIntegrationTest {
         runners.clear();
     }
 
-    JobRunner startRunner(String name, JobHandler<?>... handlers) {
+    protected JobRunner startRunner(String name, JobHandler<?>... handlers) {
         JobRunner runner = new JobRunner(name, store, List.of(handlers), properties, transactions, traces, tracer,
                 meters);
         runner.start();
@@ -106,19 +106,19 @@ abstract class JobsIntegrationTest {
         return runner;
     }
 
-    long enqueue(String type, Object payload) {
+    protected long enqueue(String type, Object payload) {
         return enqueue(type, payload, JobQueue.Options.DEFAULT);
     }
 
-    long enqueue(String type, Object payload, JobQueue.Options options) {
+    protected long enqueue(String type, Object payload, JobQueue.Options options) {
         return transactions.execute(status -> queue.enqueue(type, payload, options));
     }
 
-    String state(long jobId) {
+    protected String state(long jobId) {
         return jdbc.queryForObject("SELECT state FROM jobs WHERE id = ?", String.class, jobId);
     }
 
-    int attempts(long jobId) {
+    protected int attempts(long jobId) {
         return jdbc.queryForObject("SELECT attempts FROM jobs WHERE id = ?", Integer.class, jobId);
     }
 
@@ -126,7 +126,7 @@ abstract class JobsIntegrationTest {
      * Waits for work on other threads (runners, the database) by polling with a deadline; the
      * runners themselves wait on real time (poll interval, backoff), so a fake clock cannot help.
      */
-    static void await(Duration timeout, BooleanSupplier condition) {
+    protected static void await(Duration timeout, BooleanSupplier condition) {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (!condition.getAsBoolean()) {
             assertThat(System.nanoTime()).as("condition not met within %s", timeout).isLessThan(deadline);
@@ -139,7 +139,7 @@ abstract class JobsIntegrationTest {
         }
     }
 
-    void awaitState(long jobId, String state, Duration timeout) {
+    protected void awaitState(long jobId, String state, Duration timeout) {
         await(timeout, () -> state.equals(state(jobId)));
     }
 

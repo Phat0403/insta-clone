@@ -42,6 +42,17 @@ class LikeIT extends ApiIntegrationTest {
     }
 
     @Test
+    void nobodyElseCanLikeAPostBeforeItIsPublished() {
+        TestAccount ana = signup();
+        TestAccount bob = signup();
+        String postId = createProcessingPost(ana);
+
+        assertProblem(like(bob, postId), 404, "/problems/post-not-found");
+        assertProblem(unlike(bob, postId), 404, "/problems/post-not-found");
+        assertThat(likeRows(postId)).isZero();
+    }
+
+    @Test
     void authorsCanLikeTheirOwnPost() {
         TestAccount ana = signup();
         String postId = createPost(ana);
@@ -137,7 +148,14 @@ class LikeIT extends ApiIntegrationTest {
         }
     }
 
+    /** A published post (as the worker leaves it once its image is processed). */
     private String createPost(TestAccount author) {
+        String postId = createProcessingPost(author);
+        publish(postId);
+        return postId;
+    }
+
+    private String createProcessingPost(TestAccount author) {
         HttpResponse<String> response = post("/api/v1/posts",
                 Map.of("mediaIds", List.of(Long.toString(uploadAndConfirm(author)))),
                 "Authorization", "Bearer " + author.accessToken());

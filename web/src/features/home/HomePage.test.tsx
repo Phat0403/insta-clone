@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearSession } from "@/auth/session";
 import { timeAgo } from "@/lib/timeAgo";
-import { fakeApi, json, session } from "@/test/fakeApi";
+import { fakeApi, json, postMedia, session } from "@/test/fakeApi";
 import { renderApp } from "@/test/renderApp";
 import { TestIntersectionObserver } from "@/test/testIntersectionObserver";
 
@@ -14,11 +14,13 @@ function post(id: string, overrides: Record<string, unknown> = {}) {
     id,
     author: { id: "2", username: "bob", displayName: null, avatarUrl: null },
     caption: `caption ${id}`,
-    media: [{ id: `m${id}`, url: `http://img.test/originals/m${id}` }],
+    media: [postMedia(`m${id}`)],
     createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
     likeCount: 2,
     likedByMe: false,
     commentCount: 0,
+    status: "PUBLISHED",
+    failureReason: null,
     ...overrides,
   };
 }

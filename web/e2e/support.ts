@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const API = "http://localhost:8080";
 export const PASSWORD = "correct horse battery";
@@ -14,14 +14,39 @@ export async function signupViaApi(request: APIRequestContext, username: string)
   return (await response.json()).accessToken;
 }
 
-/** Publishes a one-photo post the way the web app does (presigned upload, confirm, create); returns its id. */
+/**
+ * Publishes a one-photo post the way the web app does (presigned upload, confirm, create), then
+ * waits until the worker has processed it and others can see it; returns its id.
+ */
 export async function publishPost(
   request: APIRequestContext,
   accessToken: string,
   caption: string,
+  fixture = "avatar.jpg",
+): Promise<string> {
+  const postId = await createPost(request, accessToken, caption, fixture);
+  await expect
+    .poll(async () => (await getPost(request, accessToken, postId)).status, { timeout: 30_000 })
+    .toBe("PUBLISHED");
+  return postId;
+}
+
+export async function getPost(request: APIRequestContext, accessToken: string, postId: string) {
+  const response = await request.get(`${API}/api/v1/posts/${postId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  return { httpStatus: response.status(), ...(response.ok() ? await response.json() : {}) };
+}
+
+/** Uploads and creates a post without waiting for processing; returns its id. */
+export async function createPost(
+  request: APIRequestContext,
+  accessToken: string,
+  caption: string,
+  fixture = "avatar.jpg",
 ): Promise<string> {
   const auth = { Authorization: `Bearer ${accessToken}` };
-  const image = await readFile(path.join(import.meta.dirname, "fixtures", "avatar.jpg"));
+  const image = await readFile(path.join(import.meta.dirname, "fixtures", fixture));
   const ticket = await (
     await request.post(`${API}/api/v1/media/upload-urls`, {
       headers: auth,
@@ -42,6 +67,27 @@ export async function publishPost(
   });
   expect(post.status()).toBe(201);
   return (await post.json()).id;
+}
+
+/**
+ * Pixel width of the file the browser selected. With a width-descriptor `srcset`, `naturalWidth`
+ * is density-corrected to the layout slot, so a 160 px rendition and a 320 px one both report
+ * the slot (about 600 px here) and cannot be told apart.
+ */
+export async function decodedImageWidth(image: Locator): Promise<number> {
+  await expect
+    .poll(() =>
+      image.evaluate((img: HTMLImageElement) =>
+        img.complete && img.currentSrc ? img.currentSrc : "",
+      ),
+    )
+    .toMatch(/^https?:/);
+  return image.evaluate(async (img: HTMLImageElement) => {
+    const bitmap = await createImageBitmap(await (await fetch(img.currentSrc)).blob());
+    const width = bitmap.width;
+    bitmap.close();
+    return width;
+  });
 }
 
 export async function login(page: Page, username: string) {
