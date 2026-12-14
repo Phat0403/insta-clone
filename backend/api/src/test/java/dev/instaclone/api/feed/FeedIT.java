@@ -187,7 +187,25 @@ class FeedIT extends ApiIntegrationTest {
         jdbc.update("update users set follower_count = follower_count + 1 where id = ?", followee);
     }
 
-    /** A post row without media (enough for the feed, much faster than uploading), post_count kept exact. */
+    @Test
+    void unpublishedPostsAppearOnlyInTheirAuthorsOwnFeed() {
+        TestAccount reader = signup();
+        TestAccount author = signup();
+        follow(reader, Long.parseLong(author.id()));
+        long published = insertPost(Long.parseLong(author.id()));
+        long processing = ids.next();
+        long failed = ids.next();
+        for (long id : List.of(processing, failed)) {
+            jdbc.update("insert into posts (id, author_id, caption, created_at, status) values (?, ?, 'p', now(), ?)",
+                    id, Long.parseLong(author.id()), id == processing ? "PROCESSING" : "FAILED");
+        }
+
+        assertThat(ids(feed(reader, ""))).containsExactly(Long.toString(published));
+        assertThat(ids(feed(author, ""))).containsExactly(Long.toString(failed), Long.toString(processing),
+                Long.toString(published));
+    }
+
+    /** A published post row without media (enough for the feed, much faster than uploading), post_count kept exact. */
     private long insertPost(long authorId) {
         long id = ids.next();
         jdbc.update("insert into posts (id, author_id, caption, created_at) values (?, ?, 'p', now())", id, authorId);

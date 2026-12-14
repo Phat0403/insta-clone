@@ -48,6 +48,20 @@ class RefreshTokenCleanupJobIT {
     }
 
     @Test
+    void deletingAUserRemovesMediaThatIsStillInAPost() {
+        jdbc.update("""
+                insert into media (id, owner_id, status, content_type, declared_size, object_key, created_at)
+                values (50, 1, 'UPLOADED', 'image/jpeg', 10, 'originals/cleanup-user.jpg', now())""");
+        jdbc.update("insert into posts (id, author_id, caption, created_at) values (60, 1, '', now())");
+        jdbc.update("insert into post_media (post_id, media_id, position) values (60, 50, 0)");
+
+        jdbc.update("delete from users");
+
+        assertThat(jdbc.queryForObject("select count(*) from post_media", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from media", Integer.class)).isZero();
+    }
+
+    @Test
     void deletesInBatchesUntilNothingIsLeft() {
         jdbc.update("""
                 insert into refresh_tokens (id, user_id, family_id, token_hash, created_at, expires_at)

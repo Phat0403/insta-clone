@@ -65,11 +65,14 @@ services:
     entrypoint:
       - sh
       - -c
-      # Uploaded originals are publicly readable (like the CDN in the cloud); nothing else is.
+      # insta-media is the public bucket (the CDN in the cloud): avatars and pre-processing images
+      # under originals/, processed images under m/. Post uploads go to the private insta-uploads.
       - >-
         mc alias set local http://minio:9000 insta insta-dev-secret &&
         mc mb --ignore-existing local/insta-media &&
-        mc anonymous set download local/insta-media/originals
+        mc mb --ignore-existing local/insta-uploads &&
+        mc anonymous set download local/insta-media/originals &&
+        mc anonymous set download local/insta-media/m
     restart: "no"
 
   api:

@@ -20,6 +20,7 @@
 - [ ] 3.4 Add `deploy-backend` and `verify-backend` (IAP scp + `deploy.sh`, health/version polling for 3 minutes, `--rollback` + re-verify on failure); verify by deploying a release whose API returns `DOWN` that the previous version is restored and the run fails with outcome "rolled back".
 - [ ] 3.5 Add `web/e2e/smoke.spec.ts` (`@smoke`: API operational + web version) and the `publish-web`/`verify-web` jobs (record previous Pages deployment, Wrangler deploy, smoke, Pages rollback + re-smoke on failure); verify a deliberately broken web build is rolled back to the previous Pages deployment and the run fails.
 - [ ] 3.6 Add the `summary` job writing attempted version, previous version and outcome to the run summary; verify summaries for a successful run, a failed migration and a rollback.
+- [ ] 3.7 Deploy the worker before the api when a release contains both (the media pipeline needs the worker's handlers before the api creates PROCESSING posts; `docs/runbooks/media-pipeline.md`), and after the first deployment of `add-media-processing-pipeline` run the media backfill on the demo; moved here from that change's integration check; verify a phone photo with GPS posted on the demo is visible within 10 s, its served variants have no metadata and `cf-cache-status`/immutable cache headers, and the backfill reports 0 unprocessed media.
 
 ## 4. Documentation
 

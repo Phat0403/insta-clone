@@ -79,9 +79,9 @@ class MediaIT extends ApiIntegrationTest {
     }
 
     @Test
-    void uploadConfirmAndPublicDelivery() {
+    void avatarUploadConfirmAndPublicDelivery() {
         TestAccount ana = signup();
-        JsonNode ticket = json(requestUpload(ana, "image/jpeg", (long) JPEG.length));
+        JsonNode ticket = json(requestUpload(ana, "image/jpeg", (long) JPEG.length, "avatar"));
 
         assertThat(put(ticket, "image/jpeg", JPEG).statusCode()).isEqualTo(200);
         HttpResponse<String> confirmed = confirm(ana, ticket.get("mediaId").asString());
@@ -102,6 +102,36 @@ class MediaIT extends ApiIntegrationTest {
     }
 
     @Test
+    void postUploadsArePrivate() {
+        TestAccount ana = signup();
+        JsonNode ticket = json(requestUpload(ana, "image/jpeg", (long) JPEG.length));
+        assertThat(put(ticket, "image/jpeg", JPEG).statusCode()).isEqualTo(200);
+
+        JsonNode media = json(confirm(ana, ticket.get("mediaId").asString()));
+
+        assertThat(media.get("status").asString()).isEqualTo("UPLOADED");
+        assertThat(media.get("url").isNull()).isTrue();
+        String key = "originals/" + ticket.get("mediaId").asString();
+        assertThat(Http.get(SharedMinio.MINIO.getS3URL() + "/" + SharedMinio.UPLOADS_BUCKET + "/" + key).statusCode())
+                .as("unsigned GET of the original").isEqualTo(403);
+        assertThat(Http.get(SharedMinio.MINIO.getS3URL() + "/" + SharedMinio.BUCKET + "/" + key).statusCode())
+                .as("nothing in the public bucket").isIn(403, 404);
+        assertThat(jdbc.queryForObject("select original_bucket from media where id = ?", String.class, mediaId(ticket)))
+                .isEqualTo("uploads");
+    }
+
+    @Test
+    void unknownPurposeIsRejected() {
+        TestAccount ana = signup();
+
+        HttpResponse<String> response = requestUpload(ana, "image/jpeg", 10L, "story");
+
+        assertProblem(response, 400, "/problems/validation");
+        assertThat(json(response).get("errors").get(0).get("field").asString()).isEqualTo("purpose");
+        assertThat(mediaCount(ana)).isZero();
+    }
+
+    @Test
     void storageRefusesADifferentContentTypeOrSize() {
         TestAccount ana = signup();
         JsonNode ticket = json(requestUpload(ana, "image/jpeg", (long) JPEG.length));
@@ -117,7 +147,7 @@ class MediaIT extends ApiIntegrationTest {
         String mediaId = json(requestUpload(ana, "image/jpeg", (long) JPEG.length)).get("mediaId").asString();
         // The same signed request the API issues, but valid for one second.
         var shortLived = presigner.presignPutObject(presign -> presign.signatureDuration(Duration.ofSeconds(1))
-                .putObjectRequest(PutObjectRequest.builder().bucket(SharedMinio.BUCKET).key("originals/" + mediaId)
+                .putObjectRequest(PutObjectRequest.builder().bucket(SharedMinio.UPLOADS_BUCKET).key("originals/" + mediaId)
                         .contentType("image/jpeg").contentLength((long) JPEG.length)
                         .cacheControl(MediaKeys.CACHE_CONTROL).build()));
         // Real wait: expiry is enforced by MinIO's own clock, which the test cannot control.
@@ -139,12 +169,13 @@ class MediaIT extends ApiIntegrationTest {
         TestAccount ana = signup();
         String mediaId = json(requestUpload(ana, "image/jpeg", 10L)).get("mediaId").asString();
         try (S3Client admin = SharedMinio.client()) {
-            admin.putObject(request -> request.bucket(SharedMinio.BUCKET).key("originals/" + mediaId).contentType("text/html"),
+            admin.putObject(request -> request.bucket(SharedMinio.UPLOADS_BUCKET).key("originals/" + mediaId)
+                            .contentType("text/html"),
                     RequestBody.fromString("<script>alert(1)</script>"));
 
             assertProblem(confirm(ana, mediaId), 422, "/problems/upload-mismatch");
 
-            assertThat(admin.listObjectsV2(request -> request.bucket(SharedMinio.BUCKET).prefix("originals/" + mediaId))
+            assertThat(admin.listObjectsV2(request -> request.bucket(SharedMinio.UPLOADS_BUCKET).prefix("originals/" + mediaId))
                     .contents()).isEmpty();
         }
         assertThat(status(mediaId)).isEqualTo("PENDING");
@@ -177,20 +208,28 @@ class MediaIT extends ApiIntegrationTest {
     }
 
     @Test
-    void attachMapsEveryRefusalToTheRightProblem() {
+    void attachAvatarMapsEveryRefusalToTheRightProblem() {
         TestAccount ana = signup();
         long ownerId = Long.parseLong(ana.id());
-        long pending = mediaId(json(requestUpload(ana, "image/jpeg", 10L)));
-        long uploaded = uploadAndConfirm(ana);
+        long pending = mediaId(json(requestUpload(ana, "image/jpeg", 10L, "avatar")));
+        long uploaded = uploadAvatarAndConfirm(ana);
+        long postImage = uploadAndConfirm(ana);
 
-        assertProblemType(() -> mediaService.attach(ownerId, pending), "/problems/media-not-uploaded");
-        assertProblemType(() -> mediaService.attach(Long.parseLong(signup().id()), uploaded), "/problems/media-not-found");
-        mediaService.attach(ownerId, uploaded);
-        assertProblemType(() -> mediaService.attach(ownerId, uploaded), "/problems/media-in-use");
+        assertProblemType(() -> mediaService.attachAvatar(ownerId, pending), "/problems/media-not-uploaded");
+        assertProblemType(() -> mediaService.attachAvatar(Long.parseLong(signup().id()), uploaded),
+                "/problems/media-not-found");
+        assertProblemType(() -> mediaService.attachAvatar(ownerId, postImage), "/problems/media-not-for-avatar");
+        mediaService.attachAvatar(ownerId, uploaded);
+        assertProblemType(() -> mediaService.attachAvatar(ownerId, uploaded), "/problems/media-in-use");
     }
 
     HttpResponse<String> requestUpload(TestAccount account, String contentType, Long size) {
         return post("/api/v1/media/upload-urls", Map.of("contentType", contentType, "sizeBytes", size),
+                "Authorization", "Bearer " + account.accessToken());
+    }
+
+    HttpResponse<String> requestUpload(TestAccount account, String contentType, Long size, String purpose) {
+        return post("/api/v1/media/upload-urls", Map.of("contentType", contentType, "sizeBytes", size, "purpose", purpose),
                 "Authorization", "Bearer " + account.accessToken());
     }
 

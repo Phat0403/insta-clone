@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { decodedImageWidth } from "./support";
 
 const PASSWORD = "correct horse battery";
 const fixture = (name: string) => path.join(import.meta.dirname, "fixtures", name);
@@ -23,11 +24,11 @@ test("create a two-photo post, see it in the grid, browse it, delete it", async 
   // The post page: first photo, then the second through the carousel.
   const first = page.getByRole("img", { name: `Photo 1 of 2 by ${username}` });
   await expect(first).toBeVisible();
-  await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160);
+  expect(await decodedImageWidth(first)).toBe(160);
   await page.getByRole("button", { name: "Next photo" }).click();
   const second = page.getByRole("img", { name: `Photo 2 of 2 by ${username}` });
   await expect(second).toBeVisible();
-  await expect.poll(() => second.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
+  expect(await decodedImageWidth(second)).toBe(320);
   await expect(page.getByTestId("caption")).toContainText("Two colours 🎨");
   const postUrl = page.url();
 

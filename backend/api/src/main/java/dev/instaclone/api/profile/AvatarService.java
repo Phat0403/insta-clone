@@ -24,7 +24,7 @@ public class AvatarService {
         if (current != null && current == mediaId) {
             return;
         }
-        media.attach(userId, mediaId);
+        media.attachAvatar(userId, mediaId);
         if (current != null) {
             media.detach(current);
         }

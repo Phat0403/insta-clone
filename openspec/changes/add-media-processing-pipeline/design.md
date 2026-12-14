@@ -60,6 +60,27 @@ Actuator endpoint `media-backfill` on the worker management port enqueues `post.
 ### D8. Tracing
 create-post request span -> `job post.process-media` span (child spans per image: decode, resize, upload) -> `job post.published` span: one trace via change 17's propagation.
 
+## Implementation notes
+
+- D1: the spike passed on the worker's existing Alpine base (`apk add vips`, libvips 8.18) with
+  `vips-ffm` 1.11.2; no Ubuntu base needed (`docs/architecture/media-spike.md`).
+- D3: uploads declare a `purpose` (`post` default, `avatar`); post uploads go to the private
+  bucket, avatars to the public one, and an avatar cannot be set from a post upload (409
+  `media-not-for-avatar`).
+- D4: the per-type limit is a semaphore around the libvips step (`app.media.processing.concurrency`,
+  2) rather than a claim-time limit in the queue; `VIPS_CONCURRENCY=1` in the image. Deleting a post
+  deletes its media rows at once (an image belongs to one post) and enqueues `media.cleanup` with
+  the original keys and content hashes. `users.post_count` counts published posts: incremented by
+  the publish step, decremented only when a published post is deleted. Media rows sharing a pool
+  original reuse the first processed result without decoding. The blurhash is computed from a
+  32 px shrink-on-load copy instead of the 320 output: with 4x3 components the result is the
+  same, and reading 32 x 32 pixels into Java is far cheaper.
+- D5: `PostMedia.url`, `PostGridItem.thumbnailUrl` (now the 640 variant) and `Media.url` are
+  nullable: a private upload has no public URL until processed. `variants` includes the master.
+  The grid/feed index is unchanged: non-published rows are rare, so the status predicate filters
+  a handful of rows after the `(author_id, id)` scan.
+- D7: the actuator endpoint id is `mediabackfill` (Boot warns on `-` in ids).
+
 ## Risks / Trade-offs
 
 - [FFM binding fails in container] -> spike first, fallbacks A/B (D1).

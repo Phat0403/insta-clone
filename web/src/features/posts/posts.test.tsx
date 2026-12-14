@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearSession } from "@/auth/session";
-import { fakeApi, json, profile, session } from "@/test/fakeApi";
+import { fakeApi, json, postMedia, profile, session } from "@/test/fakeApi";
 import { FakeXhr } from "@/test/fakeXhr";
 import { renderApp } from "@/test/renderApp";
 import { TestIntersectionObserver } from "@/test/testIntersectionObserver";
@@ -17,14 +17,13 @@ function post(overrides: Record<string, unknown> = {}) {
     id: "900",
     author: { id: "1", username: "ana_dev", displayName: null, avatarUrl: null },
     caption: "Sunset\nat the beach",
-    media: [
-      { id: "11", url: "http://img.test/originals/11" },
-      { id: "12", url: "http://img.test/originals/12" },
-    ],
+    media: [postMedia("11"), postMedia("12")],
     createdAt: "2026-12-14T10:00:00Z",
     likeCount: 3,
     likedByMe: false,
     commentCount: 0,
+    status: "PUBLISHED",
+    failureReason: null,
     ...overrides,
   };
 }
@@ -306,6 +305,8 @@ describe("profile grid", () => {
       id: String(id),
       thumbnailUrl: `http://img.test/originals/${id}`,
       mediaCount,
+      status: "PUBLISHED",
+      blurhash: null,
     });
     fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("bob"),

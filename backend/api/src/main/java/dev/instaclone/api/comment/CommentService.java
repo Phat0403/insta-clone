@@ -1,5 +1,6 @@
 package dev.instaclone.api.comment;
 
+import dev.instaclone.api.post.PostHydrator;
 import dev.instaclone.api.profile.UserSummary;
 import dev.instaclone.api.profile.UserSummaryLoader;
 import dev.instaclone.api.web.ApiProblem;
@@ -53,7 +54,7 @@ public class CommentService {
     @Transactional
     public CommentView add(long authorId, long postId, String rawText) {
         String text = validText(rawText);
-        requirePost(postId);
+        requireVisiblePost(authorId, postId);
         long id = ids.next();
         Instant now = clock.instant();
         try {
@@ -75,8 +76,8 @@ public class CommentService {
     }
 
     @Transactional(readOnly = true)
-    public CommentPage list(long postId, KeysetCursor cursor, int limit) {
-        requirePost(postId);
+    public CommentPage list(long viewerId, long postId, KeysetCursor cursor, int limit) {
+        requireVisiblePost(viewerId, postId);
         String after = cursor == null ? "" : " AND id < :after";
         JdbcClient.StatementSpec statement = jdbc.sql("""
                 SELECT id, post_id, author_id, text, created_at FROM comments
@@ -118,9 +119,11 @@ public class CommentService {
                 .update();
     }
 
-    private void requirePost(long postId) {
-        jdbc.sql("SELECT 1 FROM posts WHERE id = :id")
+    /** Unpublished posts are the author's alone: nobody else can read or add comments. */
+    private void requireVisiblePost(long viewerId, long postId) {
+        jdbc.sql("SELECT 1 FROM posts WHERE id = :id AND " + PostHydrator.VISIBLE_TO_VIEWER)
                 .param("id", postId)
+                .param("viewer", viewerId)
                 .query(Integer.class)
                 .optional()
                 .orElseThrow(ApiProblem::postNotFound);

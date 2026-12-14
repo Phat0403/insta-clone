@@ -33,14 +33,18 @@ describe("uploadImage", () => {
   it("asks for a URL, uploads with the signed headers while reporting progress, then confirms", async () => {
     const fetchMock = fakeApi({
       "POST /api/v1/media/upload-urls": (init) => {
-        expect(JSON.parse(String(init?.body))).toEqual({ contentType: "image/jpeg", sizeBytes: 3 });
+        expect(JSON.parse(String(init?.body))).toEqual({
+          contentType: "image/jpeg",
+          sizeBytes: 3,
+          purpose: "post",
+        });
         return json(201, ticket);
       },
       "POST /api/v1/media/42/confirm": () => json(200, uploaded),
     });
     const progress: number[] = [];
 
-    const media = await uploadImage(jpeg(), (fraction) => progress.push(fraction));
+    const media = await uploadImage(jpeg(), "post", (fraction) => progress.push(fraction));
 
     expect(media).toEqual(uploaded);
     const put = FakeXhr.requests[0]!;
@@ -57,10 +61,10 @@ describe("uploadImage", () => {
   it("rejects unsupported types and oversized files before contacting the server", async () => {
     const fetchMock = fakeApi({});
 
-    await expect(uploadImage(new File(["gif"], "a.gif", { type: "image/gif" }))).rejects.toThrow(
-      UploadError,
-    );
-    await expect(uploadImage(jpeg(20 * 1024 * 1024 + 1))).rejects.toThrow("at most 20 MB");
+    await expect(
+      uploadImage(new File(["gif"], "a.gif", { type: "image/gif" }), "post"),
+    ).rejects.toThrow(UploadError);
+    await expect(uploadImage(jpeg(20 * 1024 * 1024 + 1), "post")).rejects.toThrow("at most 20 MB");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(FakeXhr.requests).toHaveLength(0);
   });
@@ -69,7 +73,7 @@ describe("uploadImage", () => {
     FakeXhr.install(403);
     fakeApi({ "POST /api/v1/media/upload-urls": () => json(201, ticket) });
 
-    await expect(uploadImage(jpeg())).rejects.toThrow("The upload was refused");
+    await expect(uploadImage(jpeg(), "post")).rejects.toThrow("The upload was refused");
   });
 
   it("surfaces a failed confirmation as an API error", async () => {
@@ -84,7 +88,7 @@ describe("uploadImage", () => {
         }),
     });
 
-    const failure = uploadImage(jpeg());
+    const failure = uploadImage(jpeg(), "avatar");
 
     await expect(failure).rejects.toBeInstanceOf(ApiError);
     await expect(failure).rejects.toThrow("Mismatch.");

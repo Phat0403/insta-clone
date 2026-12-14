@@ -38,7 +38,8 @@ public class MediaController {
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     @ApiResponse(responseCode = "429", description = "More than 60 uploads in an hour", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     public UploadUrlResponse uploadUrl(@AuthenticationPrincipal Jwt jwt, @RequestBody UploadUrlRequest body) {
-        MediaService.UploadTicket ticket = media.issueUpload(CurrentUser.id(jwt), body.contentType(), body.sizeBytes());
+        MediaService.UploadTicket ticket = media.issueUpload(CurrentUser.id(jwt), body.contentType(), body.sizeBytes(),
+                body.purpose());
         return new UploadUrlResponse(Long.toString(ticket.mediaId()), ticket.uploadUrl(), "PUT", ticket.headers(),
                 ticket.expiresAt());
     }
@@ -70,7 +71,9 @@ public class MediaController {
     @Schema(name = "UploadUrlRequest", requiredProperties = {"contentType", "sizeBytes"})
     public record UploadUrlRequest(
             @Schema(allowableValues = {"image/jpeg", "image/png", "image/webp"}) String contentType,
-            @Schema(description = "1 to 20,971,520 bytes") Long sizeBytes) {
+            @Schema(description = "1 to 20,971,520 bytes") Long sizeBytes,
+            @Schema(allowableValues = {"post", "avatar"}, nullable = true, description = "What the image is for, default post. "
+                    + "Post images stay private until processed; avatars are served as uploaded.") String purpose) {
     }
 
     @Schema(name = "UploadUrlResponse", requiredProperties = {"mediaId", "uploadUrl", "method", "headers", "expiresAt"})
@@ -83,6 +86,8 @@ public class MediaController {
     }
 
     @Schema(name = "Media", requiredProperties = {"id", "status", "contentType", "sizeBytes", "url"})
-    public record MediaResponse(String id, String status, String contentType, Long sizeBytes, String url) {
+    public record MediaResponse(String id, String status, String contentType, Long sizeBytes,
+            @Schema(nullable = true, description = "Public URL of an avatar upload; null for post images, which are "
+                    + "private until processed") String url) {
     }
 }

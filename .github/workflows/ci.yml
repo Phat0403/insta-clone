@@ -41,6 +41,10 @@ jobs:
           java-version: "25"
           cache: maven
 
+      # The worker's image tests call libvips through the FFM API, as the worker image does.
+      - name: Install libvips
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libvips42t64
+
       - name: Build and test (unit + Testcontainers integration tests, OpenAPI snapshot)
         working-directory: backend
         run: ./mvnw -B -ntp verify -Drevision.sha="$SHORT_SHA"
@@ -159,6 +163,14 @@ jobs:
           tags: insta-clone-worker:local
           build-args: REVISION=${{ env.SHORT_SHA }}
           cache-from: type=gha,scope=worker
+
+      # libvips inside the image: a 12 MP JPEG to WebP outputs, with time and peak memory.
+      - name: Image processing smoke test in the worker image
+        run: >-
+          docker run --rm --entrypoint java insta-clone-worker:local
+          --enable-native-access=ALL-UNNAMED
+          -Dloader.main=dev.instaclone.worker.media.processing.MediaSmoke
+          -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher
 
       - name: Start api, worker and their dependencies
         run: $COMPOSE up -d --no-build --wait --wait-timeout 180 api worker

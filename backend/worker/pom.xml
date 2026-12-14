@@ -16,6 +16,12 @@
             <groupId>dev.instaclone</groupId>
             <artifactId>common</artifactId>
         </dependency>
+        <!-- libvips through the Java FFM API (native libvips installed in the image / on the machine). -->
+        <dependency>
+            <groupId>com.lopcode.vips-ffm</groupId>
+            <artifactId>vips-ffm-core</artifactId>
+            <version>${vips-ffm.version}</version>
+        </dependency>
         <!-- Only serves the internal management endpoints; no public HTTP surface. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -36,6 +42,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Reads EXIF/XMP/IPTC to prove processed images carry none. -->
+        <dependency>
+            <groupId>com.drewnoakes</groupId>
+            <artifactId>metadata-extractor</artifactId>
+            <version>2.19.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -79,12 +92,21 @@
     <build>
         <finalName>${project.artifactId}</finalName>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+                </configuration>
+            </plugin>
             <!-- An application without integration tests means they were not found or not run. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <failIfNoTests>true</failIfNoTests>
+                    <!-- libvips is called through the FFM API (vips-ffm). -->
+                    <argLine>--enable-native-access=ALL-UNNAMED</argLine>
                     <systemPropertyVariables>
                         <!-- Cached test contexts stay alive; a background runner in one of them would claim
                              other tests' jobs. Job tests start their own runners. -->

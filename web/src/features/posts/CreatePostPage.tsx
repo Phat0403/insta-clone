@@ -84,7 +84,9 @@ export function CreatePostPage() {
           mediaIds.push(photo.mediaId);
           continue;
         }
-        const media = await uploadImage(photo.file, (progress) => update(photo.key, { progress }));
+        const media = await uploadImage(photo.file, "post", (progress) =>
+          update(photo.key, { progress }),
+        );
         update(photo.key, { mediaId: media.id, progress: 1 });
         mediaIds.push(media.id);
       }

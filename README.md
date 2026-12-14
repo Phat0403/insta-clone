@@ -17,12 +17,18 @@ how sessions work. A synthetic dataset (100,000 users, 20 million follows, 1 mil
 real CC0 photos) can be generated for performance work: see
 [`docs/benchmarks/dataset.md`](docs/benchmarks/dataset.md). Background work runs through a
 transactional job queue in Postgres: [`docs/architecture/job-queue.md`](docs/architecture/job-queue.md).
+Post photos are processed in the background (type check, metadata stripping, WebP sizes,
+blurhash) before others see them: [`docs/architecture/media.md`](docs/architecture/media.md).
 
 ## Prerequisites
 
 - JDK 25 (`java -version`)
 - Node.js 22.12+ (24 LTS recommended) and npm
 - Docker with Docker Compose v2
+- libvips 8.15+ for the worker and its tests (the worker image has its own): `apt install
+  libvips42t64` (Debian/Ubuntu), `brew install vips` (macOS), or on Windows the
+  `vips-dev-x64-web` zip from [libvips/build-win64-mxe](https://github.com/libvips/build-win64-mxe/releases)
+  with its `bin` folder on `PATH`
 
 Maven is not needed: the backend uses the Maven Wrapper (`./mvnw`, or `mvnw.cmd` on Windows).
 
