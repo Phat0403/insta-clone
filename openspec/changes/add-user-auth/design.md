@@ -36,14 +36,14 @@ Refresh transaction: `SELECT ... WHERE token_hash = ? FOR UPDATE` -> not found /
 
 ### D4. Web cookie vs mobile body
 A request header `X-Client-Platform: mobile` selects mobile mode (token in body; refresh/logout read `{ refreshToken }` from body). Any other value or absence = web mode: cookie `refresh_token`, `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=2592000`, `Domain` unset (host-only on `api.<domain>`). `app.<domain>` and `api.<domain>` are the same site, so SameSite=Strict cookies are sent on the SPA's `fetch(..., { credentials: 'include' })`. CORS on the api allows exactly the configured web origin with credentials. As CSRF defense in depth, refresh and logout in web mode require header `X-Requested-With: fetch` (forces a CORS preflight that a foreign origin cannot pass).
-Local dev: Vite dev server proxies `/api` to the backend so everything is same-origin; browsers treat `localhost` as a secure context, so `Secure` cookies work.
+Local dev (implementation): no Vite proxy. The web app on `localhost:5173` calls the API on `localhost:8080` directly with CORS + credentials, which is the same cross-origin, same-site shape as `app.`/`api.<domain>` in production, so cookie and CORS bugs show up locally; browsers treat `localhost` as a secure context, so the `Secure` cookie works over HTTP (verified in Chromium by the Playwright suite). Logout in web mode also requires `X-Requested-With: fetch` (403 otherwise) so another site cannot log a user out.
 
 ### D5. Passwords: Argon2id
 Spring Security `Argon2PasswordEncoder` (BouncyCastle) with OWASP minimum parameters m=19 MiB, t=2, p=1, 16-byte salt, 32-byte hash, encoded as a PHC string. Login for an unknown identifier still runs one `matches` against a fixed dummy hash so timing does not reveal account existence. At ~19 MiB per hash, the 4 GB VM can sustain the login rate limits comfortably; parameters live in config so they can be raised and `upgradeEncoding` re-hashes on next login.
 Common-password list: the top 10,000 entries of a public breached-password list bundled as a resource, loaded into a `HashSet` at startup.
 
 ### D6. Rate limiting in Valkey
-Fixed-window counters: `INCR rl:{rule}:{key}:{window}` + `EXPIRE` in a Lua script (atomic). Rules: `login-ip` 10/60 s, `login-id-fail` 5/900 s (incremented only on failure, checked before verifying credentials), `signup-ip` 5/3600 s. All thresholds in `application.yml` under `app.rate-limit.*`; the E2E/test profile raises them. Client IP: Caddy is the only trusted proxy; the API reads the first hop that Caddy sets (`X-Forwarded-For` with Spring's `ForwardedHeaderFilter` restricted to Caddy's address; if Cloudflare proxying is enabled on `api.<domain>`, Caddy maps `CF-Connecting-IP`).
+Fixed-window counters: `INCR rl:{rule}:{key}:{window}` + `EXPIRE` in a Lua script (atomic). Rules: `login-ip` 10/60 s, `login-id-fail` 5/900 s (incremented only on failure, checked before verifying credentials), `signup-ip` 5/3600 s. All thresholds in `application.yml` under `app.rate-limit.*`; the E2E/test profile raises them. Client IP: Caddy is the only trusted proxy; the API reads the first hop that Caddy sets. (Implementation) `server.forward-headers-strategy=native`: Tomcat's `RemoteIpValve` honours `X-Forwarded-For` only from private-network addresses (Caddy on the Docker network), and the API port is never published publicly; if Cloudflare proxying is enabled on `api.<domain>`, Caddy maps `CF-Connecting-IP`. The test and E2E environments raise the limits (`e2e` Spring profile, activated by the compose `app` profile) and `RateLimitIT` checks the real ones.
 If Valkey is unavailable the limiter **fails open** (request allowed, WARN log, `auth_rate_limiter_errors_total` metric): Valkey is defined as safe to lose, and Argon2 cost already bounds brute-force speed.
 *Alternative:* Bucket4j / token bucket. Rejected: a 20-line Lua fixed window is enough and easy to explain; sliding precision is not needed.
 
@@ -55,7 +55,14 @@ Routes: `/signup`, `/login` (public); everything else wrapped in a `RequireAuth`
 Username/email/password rules implemented once in `common` validators and reused by signup. Field errors use problem+json `type` `/problems/validation` with an `errors: [{ field, message }]` extension; conflicts use `/problems/username-taken` and `/problems/email-taken` (409); `/problems/invalid-credentials` (401); `/problems/rate-limited` (429). `username` column is `varchar(30) COLLATE "C"` storing lowercase only, `email` `varchar(254)` lowercase, both with unique constraints, so uniqueness races end in a constraint violation mapped to 409.
 
 ### D9. Expired token cleanup
-The worker runs a daily `@Scheduled` job deleting `refresh_tokens` rows whose `expires_at` (or `revoked_at`) is older than 7 days, in batches of 1,000.
+The worker runs a daily `@Scheduled` job deleting `refresh_tokens` rows whose `expires_at` (or `revoked_at`) is older than 7 days, in batches of 1,000. (Implementation) The worker never migrates, so its integration tests apply the api module's Flyway migrations from `../api/src/main/resources/db/migration` (Flyway is a test-only dependency of the worker).
+
+### D10. Implementation notes
+- Ids: TSID via `tsid-creator` in `common` (`IdGenerator`).
+- Common passwords: the 10,000 most common passwords of 8-128 characters from SecLists' xato 100k list, lowercased (MIT, notice in `backend/THIRD_PARTY_NOTICES.md`); filtering by length keeps the list useful because shorter ones are already rejected.
+- The web status page moved from `/` to `/status`; `/` is the authenticated home placeholder and `/:username` a profile placeholder until `add-user-profile`.
+- `GET /api/v1/does-not-exist` now needs a token to reach the 404 problem (unauthenticated requests get 401 first); `ApiConventionsIT` covers both.
+- The OpenAPI document declares a global `bearerAuth` scheme; public operations clear it with an empty `@SecurityRequirements`, and every error response is documented as `application/problem+json` (`Problem` schema).
 
 ## Risks / Trade-offs
 

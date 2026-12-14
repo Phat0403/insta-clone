@@ -1,0 +1,24 @@
+import { Route, Routes } from "react-router-dom";
+import { RequireAuth } from "@/auth/RequireAuth";
+import { AppShell } from "@/components/AppShell";
+import { LoginPage } from "@/features/auth/LoginPage";
+import { SignupPage } from "@/features/auth/SignupPage";
+import { HomePage } from "@/features/home/HomePage";
+import { ProfilePage } from "@/features/profile/ProfilePage";
+import { StatusPage } from "@/features/status/StatusPage";
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/status" element={<StatusPage />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<AppShell />}>
+          <Route index element={<HomePage />} />
+          <Route path=":username" element={<ProfilePage />} />
+        </Route>
+      </Route>
+    </Routes>
+  );
+}

@@ -6,8 +6,10 @@ An Instagram-style photo sharing app built as a full-stack portfolio project: Ja
 backend, React web app, PostgreSQL, Valkey and S3-compatible storage. Planning lives in
 [`openspec/`](openspec/) (one change per feature) and work is tracked in GitHub issues.
 
-Current state: walking skeleton. The web app shows whether the API is up and which versions are
-running. See [`docs/architecture.md`](docs/architecture.md) for the module layout and conventions.
+Current state: accounts. You can sign up, log in and out, and stay signed in across reloads; the
+system status page is at `/status`. See [`docs/architecture.md`](docs/architecture.md) for the
+module layout and conventions and [`docs/architecture/auth.md`](docs/architecture/auth.md) for
+how sessions work.
 
 ## Prerequisites
 
@@ -53,7 +55,21 @@ All commands run from the repository root unless noted.
    cd web && npm ci && npm run dev
    ```
 
-The status page should show the API as **Operational** with version `dev`.
+Open http://localhost:5173, sign up, and you land on the home page signed in.
+http://localhost:5173/status shows the API as **Operational** with version `dev`.
+
+## Configuration
+
+Local runs need no configuration: the `local` Spring profile (the default) matches the compose
+ports and includes a development-only JWT secret. Deployed environments must set:
+
+| Env var | Purpose |
+|---|---|
+| `AUTH_JWT_SECRET` | Signs access tokens; at least 32 bytes, e.g. `openssl rand -base64 48`. The API refuses to start without it |
+| `SPRING_PROFILES_ACTIVE` | Must not include `local` (that profile carries the development secret and auto-migrates) |
+
+The compose `app` profile also activates `e2e`, which raises the login and sign-up rate limits so
+browser tests can sign up repeatedly.
 
 Stop everything with `docker compose -f deploy/compose.dev.yaml down` (add `-v` to delete the
 local data).
@@ -99,4 +115,5 @@ Commit both files.
 ## Third-party code
 
 The web UI foundation is derived from vibeX and shadcn/ui (both MIT); see
-[`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md).
+[`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md). The bundled common-password list comes
+from SecLists (MIT); see [`backend/THIRD_PARTY_NOTICES.md`](backend/THIRD_PARTY_NOTICES.md).

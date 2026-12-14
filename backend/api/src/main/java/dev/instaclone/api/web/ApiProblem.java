@@ -1,0 +1,88 @@
+package dev.instaclone.api.web;
+
+import dev.instaclone.common.account.FieldError;
+import java.net.URI;
+import java.time.Duration;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+
+/**
+ * An error the API reports as RFC 9457 problem details. {@code type} is a stable, relative URI
+ * clients can switch on (e.g. {@code /problems/username-taken}).
+ */
+public class ApiProblem extends RuntimeException {
+
+    private final HttpStatus status;
+    private final URI type;
+    private final String title;
+    private final List<FieldError> fieldErrors;
+    private final Duration retryAfter;
+
+    private ApiProblem(HttpStatus status, String type, String title, String detail,
+            List<FieldError> fieldErrors, Duration retryAfter) {
+        super(detail, null, false, false);
+        this.status = status;
+        this.type = URI.create(type);
+        this.title = title;
+        this.fieldErrors = List.copyOf(fieldErrors);
+        this.retryAfter = retryAfter;
+    }
+
+    public static ApiProblem validation(List<FieldError> errors) {
+        return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/validation", "Invalid input",
+                "One or more fields are invalid.", errors, null);
+    }
+
+    public static ApiProblem usernameTaken() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/username-taken", "Username taken",
+                "This username is already taken.",
+                List.of(new FieldError("username", "This username is already taken")), null);
+    }
+
+    public static ApiProblem emailTaken() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/email-taken", "Email already registered",
+                "An account with this email already exists.",
+                List.of(new FieldError("email", "An account with this email already exists")), null);
+    }
+
+    public static ApiProblem invalidCredentials() {
+        return new ApiProblem(HttpStatus.UNAUTHORIZED, "/problems/invalid-credentials", "Invalid credentials",
+                "The username, email or password is incorrect.", List.of(), null);
+    }
+
+    public static ApiProblem invalidRefreshToken() {
+        return new ApiProblem(HttpStatus.UNAUTHORIZED, "/problems/invalid-refresh-token", "Session expired",
+                "The session is no longer valid. Log in again.", List.of(), null);
+    }
+
+    public static ApiProblem missingRequestedWithHeader() {
+        return new ApiProblem(HttpStatus.FORBIDDEN, "/problems/missing-header", "Missing header",
+                "This request requires the header X-Requested-With: fetch.", List.of(), null);
+    }
+
+    public static ApiProblem rateLimited(Duration retryAfter) {
+        return new ApiProblem(HttpStatus.TOO_MANY_REQUESTS, "/problems/rate-limited", "Too many requests",
+                "Too many attempts. Try again later.", List.of(), retryAfter);
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public URI type() {
+        return type;
+    }
+
+    public String title() {
+        return title;
+    }
+
+    public List<FieldError> fieldErrors() {
+        return fieldErrors;
+    }
+
+    /** Only set for rate-limited responses. */
+    public Duration retryAfter() {
+        return retryAfter;
+    }
+}

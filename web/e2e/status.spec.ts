@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 });
 
 test("shows the API as operational with its version", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/status");
 
   await expect(page.getByRole("status")).toHaveText("Operational");
   await expect(page.getByTestId("api-version")).toHaveText(EXPECTED_API_VERSION);
@@ -39,7 +39,7 @@ test("shows the API as operational with its version", async ({ page }) => {
 });
 
 test("shows the API as unavailable when it stops, then recovers", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/status");
   await expect(page.getByRole("status")).toHaveText("Operational");
 
   compose("stop", "api");

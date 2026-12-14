@@ -10,3 +10,7 @@ spring:
       port: 16379
   flyway:
     enabled: true
+
+app:
+  auth:
+    jwt-secret: ${AUTH_JWT_SECRET:local-development-only-jwt-secret-do-not-deploy}

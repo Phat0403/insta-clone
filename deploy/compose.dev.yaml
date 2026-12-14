@@ -78,6 +78,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta
       SPRING_DATA_REDIS_HOST: valkey
       SPRING_DATA_REDIS_PORT: "6379"
+      # e2e raises the auth rate limits: browser tests sign up and log in repeatedly.
+      SPRING_PROFILES_ACTIVE: local,e2e
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
