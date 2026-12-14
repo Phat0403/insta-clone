@@ -122,6 +122,8 @@ services:
       # The local profile points at the host port 16379; inside the network Valkey listens on 6379.
       SPRING_DATA_REDIS_HOST: valkey
       SPRING_DATA_REDIS_PORT: "6379"
+      # Same as the api: this stack serves the end-to-end tests (worker: small celebrity threshold).
+      SPRING_PROFILES_ACTIVE: local,e2e
       SERVER_PORT: "8081"
       APP_STORAGE_ENDPOINT: http://minio:9000
     depends_on:

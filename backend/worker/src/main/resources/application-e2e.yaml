@@ -1,0 +1,6 @@
+# Activated together with `local` by the compose app profile used for end-to-end tests: a tiny
+# celebrity threshold and a fast reclassification, so a test can create a pull author.
+app:
+  feed:
+    celebrity-threshold: 3
+    reclassify-interval: 2s

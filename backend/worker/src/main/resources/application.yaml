@@ -60,6 +60,9 @@ app:
   feed:
     # Followers per Valkey round trip during fan-out.
     fanout-batch-size: 1000
+    # Authors with at least this many followers are not fanned out; readers merge their posts.
+    celebrity-threshold: 10000
+    reclassify-interval: 5m
   media:
     processing:
       # Images in libvips at once: about 100 MB each at 12 MP (docs/architecture/media-spike.md).
