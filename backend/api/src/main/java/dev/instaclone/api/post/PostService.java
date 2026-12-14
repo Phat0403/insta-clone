@@ -64,15 +64,16 @@ public class PostService {
                     .update();
         }
         jdbc.sql("UPDATE users SET post_count = post_count + 1 WHERE id = :id").param("id", authorId).update();
-        return hydrator.hydrate(List.of(new PostHydrator.PostRow(postId, authorId, caption, now))).getFirst();
+        return hydrator.hydrate(List.of(new PostHydrator.PostRow(postId, authorId, caption, now, 0)), authorId)
+                .getFirst();
     }
 
     @Transactional(readOnly = true)
-    public PostView get(long postId) {
-        return hydrator.hydrate(jdbc.sql("SELECT id, author_id, caption, created_at FROM posts WHERE id = :id")
+    public PostView get(long viewerId, long postId) {
+        return hydrator.hydrate(jdbc.sql("SELECT " + PostHydrator.COLUMNS + " FROM posts WHERE id = :id")
                         .param("id", postId)
                         .query((rs, i) -> PostHydrator.row(rs))
-                        .list())
+                        .list(), viewerId)
                 .stream()
                 .findFirst()
                 .orElseThrow(ApiProblem::postNotFound);

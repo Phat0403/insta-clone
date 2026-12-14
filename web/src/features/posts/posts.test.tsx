@@ -22,6 +22,8 @@ function post(overrides: Record<string, unknown> = {}) {
       { id: "12", url: "http://img.test/originals/12" },
     ],
     createdAt: "2026-12-14T10:00:00Z",
+    likeCount: 3,
+    likedByMe: false,
     ...overrides,
   };
 }
@@ -207,6 +209,83 @@ describe("post page", () => {
     expect(
       await screen.findByRole("heading", { name: "Sorry, this post isn't available." }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("like button", () => {
+  afterEach(() => clearSession());
+
+  it("shows the like at once, then takes the server's count", async () => {
+    const answer = Promise.withResolvers<Response>();
+    fakeApi({
+      "POST /api/v1/auth/refresh": signedInAs("bob"),
+      "GET /api/v1/posts/900": () => json(200, post()),
+      "PUT /api/v1/posts/900/like": () => answer.promise,
+    });
+    renderApp("/p/900");
+    const like = await screen.findByRole("button", { name: "Like" });
+    expect(like).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("like-count")).toHaveTextContent("3 likes");
+
+    await userEvent.click(like);
+
+    expect(like).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("like-count")).toHaveTextContent("4 likes");
+    // Someone else liked meanwhile: the server's count wins.
+    answer.resolve(json(200, { liked: true, likeCount: 5 }));
+    expect(await screen.findByText("5 likes")).toBeInTheDocument();
+    expect(like).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("rolls back when the request fails", async () => {
+    const answer = Promise.withResolvers<Response>();
+    fakeApi({
+      "POST /api/v1/auth/refresh": signedInAs("bob"),
+      "GET /api/v1/posts/900": () => json(200, post({ likeCount: 1, likedByMe: true })),
+      "DELETE /api/v1/posts/900/like": () => answer.promise,
+    });
+    renderApp("/p/900");
+    const like = await screen.findByRole("button", { name: "Like" });
+
+    await userEvent.click(like);
+    expect(like).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("like-count")).toHaveTextContent("0 likes");
+    answer.resolve(json(503, { type: "about:blank", title: "Unavailable", status: 503 }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't update your like");
+    expect(like).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("like-count")).toHaveTextContent("1 like");
+  });
+
+  it("sends the wanted state on every click and keeps the newest", async () => {
+    const answers: PromiseWithResolvers<Response>[] = [];
+    const methods: string[] = [];
+    const respond = (init: RequestInit | undefined) => {
+      methods.push(init?.method ?? "GET");
+      const answer = Promise.withResolvers<Response>();
+      answers.push(answer);
+      return answer.promise;
+    };
+    fakeApi({
+      "POST /api/v1/auth/refresh": signedInAs("bob"),
+      "GET /api/v1/posts/900": () => json(200, post()),
+      "PUT /api/v1/posts/900/like": respond,
+      "DELETE /api/v1/posts/900/like": respond,
+    });
+    const { queryClient } = renderApp("/p/900");
+    const like = await screen.findByRole("button", { name: "Like" });
+
+    await userEvent.click(like);
+    await userEvent.click(like);
+    expect(methods).toEqual(["PUT", "DELETE"]);
+    // The unlike answers first, then the stale like answer arrives: the unlike stays.
+    answers[1]!.resolve(json(200, { liked: false, likeCount: 3 }));
+    await waitFor(() => expect(like).toHaveAttribute("aria-pressed", "false"));
+    answers[0]!.resolve(json(200, { liked: true, likeCount: 4 }));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    expect(like).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("like-count")).toHaveTextContent("3 likes");
   });
 });
 

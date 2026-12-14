@@ -49,6 +49,12 @@ safe client retries.
 infinite feed pages via `setQueriesData`), rolls back on error, and reconciles with the server's `{liked, likeCount}`.
 Rapid repeated clicks are safe because the operations are idempotent; the button sends the target state, not a toggle.
 
+### D6. Implementation notes
+- The existence check is a plain `SELECT 1`, not `FOR SHARE`: concurrent likers holding share locks and then all asking for the row lock in the counter update would deadlock. A post deleted in between surfaces as an FK violation (like) or an empty `UPDATE ... RETURNING` (unlike), both mapped to 404.
+- `PostHydrator.COLUMNS` is the one column list every post query selects; `likeCount` comes from it, `likedByMe` from one `post_likes` query per page (3 queries per page in total).
+- The concurrency test calls `LikeService` from 50 threads (users inserted directly) rather than over HTTP, which keeps it about the row lock rather than signup rate limits.
+- Web: every click sends the state it wants; a per-button version counter applies only the newest click's server answer or rollback, so a slow earlier response cannot flip the state back.
+
 ## Risks / Trade-offs
 
 - [Hot-row contention on a celebrity post serializes likes on one row lock] -> accepted as the Tier 1 baseline; measured

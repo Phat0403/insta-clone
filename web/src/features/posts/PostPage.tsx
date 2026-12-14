@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { LikeButton } from "./LikeButton";
 import { useDeletePost, usePost, type Post } from "./postsApi";
 
 /** `/p/:postId`: the carousel, author, caption, and delete for the author. */
@@ -61,6 +62,7 @@ function PostDetail({ post }: { post: Post }) {
               </Link>
             </div>
             <div className="flex-1 space-y-3 p-4">
+              <LikeButton post={post} />
               {post.caption && (
                 <p className="whitespace-pre-line break-words text-sm" data-testid="caption">
                   <Link to={`/${author.username}`} className="mr-1 font-semibold">

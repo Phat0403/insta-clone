@@ -113,6 +113,98 @@
         }
       }
     },
+    "/api/v1/posts/{postId}/like" : {
+      "put" : {
+        "tags" : [ "like-controller" ],
+        "summary" : "Like a post (no change if you already like it)",
+        "operationId" : "like",
+        "parameters" : [ {
+          "name" : "postId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "You like the post",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such post",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "like-controller" ],
+        "summary" : "Remove your like (no change if you do not like the post)",
+        "operationId" : "unlike",
+        "parameters" : [ {
+          "name" : "postId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "You do not like the post",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such post",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/avatar" : {
       "put" : {
         "tags" : [ "avatar-controller" ],
@@ -1157,6 +1249,19 @@
         },
         "required" : [ "followerCount", "following" ]
       },
+      "LikeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "liked" : {
+            "type" : "boolean"
+          },
+          "likeCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "likeCount", "liked" ]
+      },
       "SetAvatarRequest" : {
         "type" : "object",
         "properties" : {
@@ -1242,9 +1347,17 @@
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "likeCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "likedByMe" : {
+            "type" : "boolean",
+            "description" : "Whether the requesting user likes this post"
           }
         },
-        "required" : [ "author", "caption", "createdAt", "id", "media" ]
+        "required" : [ "author", "caption", "createdAt", "id", "likeCount", "likedByMe", "media" ]
       },
       "PostAuthor" : {
         "type" : "object",
