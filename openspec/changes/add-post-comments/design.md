@@ -52,6 +52,13 @@ Comments section on `/p/:postId`: form (textarea, live 500 counter, disabled whe
 the cached post, delete menu shown when the viewer is the comment author or the post author (server stays the
 authority). Text rendered as plain text with preserved line breaks (`white-space: pre-line`), never as HTML.
 
+### D7. Implementation notes
+- Authors of posts and comments share one representation (`UserSummary`, previously `PostAuthor`) and one batch loader (`UserSummaryLoader`).
+- TSID-ordered lists build their cursor with `KeysetCursor.ofTsid(id)` (grid and comments).
+- Delete locks the comment row (`FOR UPDATE OF c`) so a concurrent second delete gets 404 instead of decrementing `comment_count` twice.
+- Trimming uses Java `strip()` (Unicode whitespace); the web counter counts the trimmed text in code points, like the server.
+- Web: the delete control is a trash icon per comment (no menu), labelled with the comment author's name; E2E API helpers are shared in `web/e2e/support.ts`.
+
 ## Risks / Trade-offs
 
 - [Newest-first is unusual for reading a conversation] -> chosen by the plan for consistency with all other lists; UI

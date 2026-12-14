@@ -1,6 +1,5 @@
 package dev.instaclone.api.post;
 
-import com.github.f4b6a3.tsid.Tsid;
 import dev.instaclone.api.media.MediaProperties;
 import dev.instaclone.api.media.MediaService;
 import dev.instaclone.api.web.ApiProblem;
@@ -64,7 +63,7 @@ public class PostService {
                     .update();
         }
         jdbc.sql("UPDATE users SET post_count = post_count + 1 WHERE id = :id").param("id", authorId).update();
-        return hydrator.hydrate(List.of(new PostHydrator.PostRow(postId, authorId, caption, now, 0)), authorId)
+        return hydrator.hydrate(List.of(new PostHydrator.PostRow(postId, authorId, caption, now, 0, 0)), authorId)
                 .getFirst();
     }
 
@@ -117,11 +116,7 @@ public class PostService {
                 media.publicUrl(rs.getLong("first_media")), rs.getInt("media_count"))).list();
         boolean hasMore = rows.size() > limit;
         List<GridItem> items = hasMore ? rows.subList(0, limit) : rows;
-        String next = null;
-        if (hasMore) {
-            long lastId = Long.parseLong(items.getLast().id());
-            next = new KeysetCursor(Tsid.from(lastId).getUnixMilliseconds(), lastId).encode();
-        }
+        String next = hasMore ? KeysetCursor.ofTsid(Long.parseLong(items.getLast().id())).encode() : null;
         return new GridPage(items, next);
     }
 

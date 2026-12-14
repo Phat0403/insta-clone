@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { apiFetch, jsonBody, readJson, toApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/auth/useAuth";
@@ -13,6 +19,17 @@ export const MAX_CAPTION = 2_200;
 
 export const postKey = (postId: string) => ["post", postId] as const;
 export const profilePostsKey = (username: string) => ["posts", username.toLowerCase()] as const;
+
+/** Updates every cached copy of a post (the post page now; feed pages add their own queries here). */
+export function updateCachedPost(
+  queryClient: QueryClient,
+  postId: string,
+  update: (post: Post) => Post,
+) {
+  queryClient.setQueriesData<Post>({ queryKey: postKey(postId) }, (post) =>
+    post ? update(post) : post,
+  );
+}
 
 export function usePost(postId: string) {
   return useQuery({

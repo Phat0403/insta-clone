@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { CommentForm, CommentList } from "./Comments";
 import { LikeButton } from "./LikeButton";
 import { useDeletePost, usePost, type Post } from "./postsApi";
 
@@ -61,8 +62,7 @@ function PostDetail({ post }: { post: Post }) {
                 <span className="truncate text-sm font-semibold">{author.username}</span>
               </Link>
             </div>
-            <div className="flex-1 space-y-3 p-4">
-              <LikeButton post={post} />
+            <div className="max-h-[420px] flex-1 space-y-4 overflow-y-auto p-4">
               {post.caption && (
                 <p className="whitespace-pre-line break-words text-sm" data-testid="caption">
                   <Link to={`/${author.username}`} className="mr-1 font-semibold">
@@ -71,6 +71,14 @@ function PostDetail({ post }: { post: Post }) {
                   {post.caption}
                 </p>
               )}
+              <CommentList post={post} />
+            </div>
+            <div className="space-y-1 border-t p-4">
+              <LikeButton post={post} />
+              <p className="text-sm text-muted-foreground" data-testid="comment-count">
+                {post.commentCount.toLocaleString("en-US")}{" "}
+                {post.commentCount === 1 ? "comment" : "comments"}
+              </p>
               <time dateTime={post.createdAt} className="block text-xs text-muted-foreground">
                 {new Date(post.createdAt).toLocaleDateString("en-US", {
                   year: "numeric",
@@ -79,6 +87,7 @@ function PostDetail({ post }: { post: Post }) {
                 })}
               </time>
             </div>
+            <CommentForm postId={post.id} />
             {isAuthor && <DeletePost post={post} />}
           </div>
         </div>

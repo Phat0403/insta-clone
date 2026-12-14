@@ -1,44 +1,9 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
-
-const API = "http://localhost:8080";
-const PASSWORD = "correct horse battery";
-
-/** Signs up through the API and publishes a one-photo post the way the web app does; returns the post id. */
-async function authorWithPost(request: APIRequestContext, username: string): Promise<string> {
-  const signup = await request.post(`${API}/api/v1/auth/signup`, {
-    data: { username, email: `${username}@example.com`, password: PASSWORD },
-  });
-  expect(signup.status()).toBe(201);
-  const auth = { Authorization: `Bearer ${(await signup.json()).accessToken}` };
-  const image = await readFile(path.join(import.meta.dirname, "fixtures", "avatar.jpg"));
-
-  const ticket = await (
-    await request.post(`${API}/api/v1/media/upload-urls`, {
-      headers: auth,
-      data: { contentType: "image/jpeg", sizeBytes: image.length },
-    })
-  ).json();
-  expect(
-    (await request.put(ticket.uploadUrl, { headers: ticket.headers, data: image })).status(),
-  ).toBe(200);
-  expect(
-    (
-      await request.post(`${API}/api/v1/media/${ticket.mediaId}/confirm`, { headers: auth })
-    ).status(),
-  ).toBe(200);
-  const post = await request.post(`${API}/api/v1/posts`, {
-    headers: auth,
-    data: { mediaIds: [ticket.mediaId], caption: "Like me" },
-  });
-  expect(post.status()).toBe(201);
-  return (await post.json()).id;
-}
+import { expect, test } from "@playwright/test";
+import { PASSWORD, publishPost, signupViaApi } from "./support";
 
 test("like someone's post, still liked after a reload, unlike", async ({ page, request }) => {
   const suffix = Date.now().toString(36);
-  const postId = await authorWithPost(request, `la_${suffix}`);
+  const postId = await publishPost(request, await signupViaApi(request, `la_${suffix}`), "Like me");
   const fan = `lb_${suffix}`;
 
   await page.goto("/signup");

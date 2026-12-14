@@ -24,6 +24,7 @@ function post(overrides: Record<string, unknown> = {}) {
     createdAt: "2026-12-14T10:00:00Z",
     likeCount: 3,
     likedByMe: false,
+    commentCount: 0,
     ...overrides,
   };
 }
@@ -122,6 +123,7 @@ describe("create post page", () => {
           : json(201, post({ id: "77" }));
       },
       "GET /api/v1/posts/77": () => json(200, post({ id: "77" })),
+      "GET /api/v1/posts/77/comments": () => json(200, { items: [], nextCursor: null }),
     });
     renderApp("/create");
     await userEvent.upload(await screen.findByLabelText("Choose photos"), jpegs(2));
@@ -150,6 +152,7 @@ describe("post page", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("bob"),
       "GET /api/v1/posts/900": () => json(200, post()),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
     });
     renderApp("/p/900");
 
@@ -173,6 +176,7 @@ describe("post page", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("bob"),
       "GET /api/v1/posts/900": () => json(200, post()),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
     });
     renderApp("/p/900");
 
@@ -184,6 +188,7 @@ describe("post page", () => {
     const fetchMock = fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("ana_dev"),
       "GET /api/v1/posts/900": () => json(200, post()),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
       "DELETE /api/v1/posts/900": () => new Response(null, { status: 204 }),
       "GET /api/v1/users/ana_dev": () => json(200, profile("ana_dev")),
       "GET /api/v1/users/ana_dev/posts": () => json(200, { items: [], nextCursor: null }),
@@ -220,6 +225,7 @@ describe("like button", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("bob"),
       "GET /api/v1/posts/900": () => json(200, post()),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
       "PUT /api/v1/posts/900/like": () => answer.promise,
     });
     renderApp("/p/900");
@@ -242,6 +248,7 @@ describe("like button", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("bob"),
       "GET /api/v1/posts/900": () => json(200, post({ likeCount: 1, likedByMe: true })),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
       "DELETE /api/v1/posts/900/like": () => answer.promise,
     });
     renderApp("/p/900");
@@ -269,6 +276,7 @@ describe("like button", () => {
     fakeApi({
       "POST /api/v1/auth/refresh": signedInAs("bob"),
       "GET /api/v1/posts/900": () => json(200, post()),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
       "PUT /api/v1/posts/900/like": respond,
       "DELETE /api/v1/posts/900/like": respond,
     });
