@@ -252,6 +252,102 @@
         "security" : [ ]
       }
     },
+    "/api/v1/me/profile" : {
+      "patch" : {
+        "tags" : [ "profile-controller" ],
+        "summary" : "Edit your display name and bio; omitted fields stay unchanged, empty strings clear them",
+        "operationId" : "updateMyProfile",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The updated profile",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid fields",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}" : {
+      "get" : {
+        "tags" : [ "profile-controller" ],
+        "summary" : "A user's public profile; the username is case-insensitive",
+        "operationId" : "profile",
+        "parameters" : [ {
+          "name" : "username",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The profile",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No user has this username",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "tags" : [ "me-controller" ],
@@ -424,6 +520,49 @@
           }
         },
         "required" : [ "identifier", "password" ]
+      },
+      "UpdateProfileRequest" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : [ "string", "null" ],
+            "description" : "At most 50 characters, no line breaks; empty clears"
+          },
+          "bio" : {
+            "type" : [ "string", "null" ],
+            "description" : "At most 150 characters, line breaks allowed; empty clears"
+          }
+        }
+      },
+      "Profile" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : [ "string", "null" ]
+          },
+          "bio" : {
+            "type" : [ "string", "null" ]
+          },
+          "postCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "followerCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "followingCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "bio", "displayName", "followerCount", "followingCount", "id", "postCount", "username" ]
       },
       "Me" : {
         "type" : "object",

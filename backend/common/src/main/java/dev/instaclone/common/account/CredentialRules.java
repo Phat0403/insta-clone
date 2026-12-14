@@ -65,6 +65,17 @@ public final class CredentialRules {
         return Optional.empty();
     }
 
+    /**
+     * Whether a normalized username could belong to an account at all (length and characters),
+     * so lookups of impossible names can be answered without a query. Reserved names count as
+     * well-formed: whether they exist is the database's answer.
+     */
+    public static boolean isWellFormedUsername(String username) {
+        return username.length() >= USERNAME_MIN
+                && username.length() <= USERNAME_MAX
+                && USERNAME_CHARS.matcher(username).matches();
+    }
+
     /** Validates an already normalized email. */
     public static Optional<FieldError> checkEmail(String email) {
         int at = email.indexOf('@');

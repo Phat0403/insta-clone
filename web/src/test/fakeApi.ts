@@ -13,6 +13,19 @@ export function session(username: string, accessToken = `token-${username}`) {
   return { accessToken, expiresIn: 900, user: { id: "1", username } };
 }
 
+export function profile(username: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id: "1",
+    username,
+    displayName: null,
+    bio: null,
+    postCount: 0,
+    followerCount: 0,
+    followingCount: 0,
+    ...overrides,
+  };
+}
+
 /**
  * Stubs global fetch with handlers keyed by "METHOD /path". Unmatched requests fail the test.
  * Returns the mock so tests can inspect calls.

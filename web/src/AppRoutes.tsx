@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { SignupPage } from "@/features/auth/SignupPage";
 import { HomePage } from "@/features/home/HomePage";
+import { EditProfilePage } from "@/features/profile/EditProfilePage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { StatusPage } from "@/features/status/StatusPage";
 
@@ -16,6 +17,7 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
+          <Route path="accounts/edit" element={<EditProfilePage />} />
           <Route path=":username" element={<ProfilePage />} />
         </Route>
       </Route>
