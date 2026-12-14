@@ -38,6 +38,11 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-testing</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Tests apply the api module's migrations; the worker itself never migrates. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -80,6 +85,11 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <failIfNoTests>true</failIfNoTests>
+                    <systemPropertyVariables>
+                        <!-- Cached test contexts stay alive; a background runner in one of them would claim
+                             other tests' jobs. Job tests start their own runners. -->
+                        <app.jobs.enabled>false</app.jobs.enabled>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>
