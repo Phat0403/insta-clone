@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-type Handler = (init: RequestInit | undefined) => Response | Promise<Response>;
+type Handler = (init: RequestInit | undefined, url: URL) => Response | Promise<Response>;
 
 export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -22,6 +22,7 @@ export function profile(username: string, overrides: Record<string, unknown> = {
     postCount: 0,
     followerCount: 0,
     followingCount: 0,
+    followedByMe: false,
     ...overrides,
   };
 }
@@ -38,7 +39,7 @@ export function fakeApi(handlers: Record<string, Handler>) {
     if (!handler) {
       throw new Error(`Unexpected request ${key}`);
     }
-    return handler(init);
+    return handler(init, url);
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;

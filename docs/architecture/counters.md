@@ -23,27 +23,32 @@ popular account.
 
 The counters are derived data; the source tables win. If a bug lets them drift, recompute.
 
-Until `follows` and `posts` exist, nothing increments a counter, so every counter must be 0:
+Until `posts` exists, nothing increments `post_count`, so it must be 0; `add-photo-posts` replaces
+that part with a recount from `posts`.
 
 ```sql
--- Drift check: rows whose stored counters disagree with their sources.
-SELECT id, username, post_count, follower_count, following_count
-FROM users
-WHERE post_count <> 0 OR follower_count <> 0 OR following_count <> 0;
+-- Drift check: users whose stored counters disagree with their sources.
+SELECT u.id, u.username,
+       u.follower_count,  (SELECT count(*) FROM follows f WHERE f.followee_id = u.id) AS actual_followers,
+       u.following_count, (SELECT count(*) FROM follows f WHERE f.follower_id = u.id) AS actual_following,
+       u.post_count
+FROM users u
+WHERE u.follower_count  <> (SELECT count(*) FROM follows f WHERE f.followee_id = u.id)
+   OR u.following_count <> (SELECT count(*) FROM follows f WHERE f.follower_id = u.id)
+   OR u.post_count <> 0;
 ```
 
-`add-follow-graph` replaces the follower and following parts of this check with recounts from
-`follows`, and `add-photo-posts` the post part with a recount from `posts`, in this shape:
-
 ```sql
--- Repair (run in a maintenance window; it locks every user row it updates).
+-- Repair follow counters (run in a maintenance window: it locks every user row it updates).
 UPDATE users u
-SET follower_count = s.followers
-FROM (SELECT u2.id, count(f.follower_id) AS followers
-      FROM users u2 LEFT JOIN follows f ON f.followee_id = u2.id
-      GROUP BY u2.id) s
-WHERE s.id = u.id AND u.follower_count <> s.followers;
+SET follower_count  = (SELECT count(*) FROM follows f WHERE f.followee_id = u.id),
+    following_count = (SELECT count(*) FROM follows f WHERE f.follower_id = u.id)
+WHERE u.follower_count  <> (SELECT count(*) FROM follows f WHERE f.followee_id = u.id)
+   OR u.following_count <> (SELECT count(*) FROM follows f WHERE f.follower_id = u.id);
 ```
+
+`FollowIT` runs the same check after its concurrency tests (10 parallel duplicate follows, mutual
+parallel follows, 40 interleaved follows and unfollows) and expects zero drifted rows.
 
 Run the check locally with:
 

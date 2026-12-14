@@ -42,6 +42,12 @@ For a page of N users: one query `SELECT followee_id FROM follows WHERE follower
 ### D5. Web
 `FollowButton` uses a TanStack Query mutation with optimistic update of `['profile', username]` (`followedByMe`, `followerCount`) and rollback on error, then reconciles with the server's `followerCount`. Also invalidates the viewer's own profile (following count) and list queries. Lists use `useInfiniteQuery` with an `IntersectionObserver` sentinel. Profile counts become links to `/:username/followers` and `/:username/following`.
 
+### D6. Implementation notes
+- Cursor: `KeysetCursor(sortKey, id)` in `common`, encoded as base64url of `v1:<sortKey>:<id>` instead of JSON (same information, shorter, versioned). Follow lists use epoch microseconds of `follows.created_at` as the sort key; posts and the feed will use the TSID timestamp. Anything that does not decode to that exact shape is `/problems/invalid-cursor`; a well-formed but edited cursor only moves the position, which is harmless for public data. Page size errors are `/problems/invalid-page-size`.
+- Unfollowing yourself returns 200 `{following: false}` (nothing to undo) instead of an error; following yourself is the 400.
+- The constant-queries check uses a test-only `datasource-proxy` wrapper (`SqlStatementCounter`) and asserts a 2-row page and a 20-row page cost the same number of statements (at most 4: target lookup, page, follow state).
+- Web: the profile follow button updates the cached profile optimistically and rolls back on error; list rows keep their own optimistic state (there is no per-row cache entry). Both invalidate the viewer's own profile (following count) and all follow lists afterwards. Counts use singular labels for 1 ("1 follower").
+
 ## Risks / Trade-offs
 
 - [Hot `users` row for celebrities: every follow locks the followee row] -> Serializes only follows to the same account; at plan rates (a few follows/s per celebrity) fine. Measured with synthetic data in M2; buffering counters would be a later, number-driven change.

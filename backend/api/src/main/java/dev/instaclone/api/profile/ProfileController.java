@@ -1,6 +1,8 @@
 package dev.instaclone.api.profile;
 
 import dev.instaclone.api.auth.CurrentUser;
+import dev.instaclone.api.auth.User;
+import dev.instaclone.api.follow.FollowService;
 import dev.instaclone.api.profile.ProfileDtos.ProfileResponse;
 import dev.instaclone.api.profile.ProfileDtos.UpdateProfileRequest;
 import dev.instaclone.api.web.ApiProblem;
@@ -27,9 +29,11 @@ import tools.jackson.databind.JsonNode;
 public class ProfileController {
 
     private final ProfileService profiles;
+    private final FollowService follows;
 
-    public ProfileController(ProfileService profiles) {
+    public ProfileController(ProfileService profiles, FollowService follows) {
         this.profiles = profiles;
+        this.follows = follows;
     }
 
     @GetMapping("/users/{username}")
@@ -37,8 +41,9 @@ public class ProfileController {
     @ApiResponse(responseCode = "200", description = "The profile")
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     @ApiResponse(responseCode = "404", description = "No user has this username", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
-    public ProfileResponse profile(@PathVariable String username) {
-        return ProfileResponse.of(profiles.byUsername(username));
+    public ProfileResponse profile(@AuthenticationPrincipal Jwt jwt, @PathVariable String username) {
+        User user = profiles.byUsername(username);
+        return ProfileResponse.of(user, follows.follows(CurrentUser.id(jwt), user.getId()));
     }
 
     /**
@@ -57,7 +62,7 @@ public class ProfileController {
         if (!body.isObject()) {
             throw ApiProblem.validation(List.of(new FieldError("body", "Expected a JSON object")));
         }
-        return ProfileResponse.of(profiles.update(CurrentUser.id(jwt), field(body, "displayName"), field(body, "bio")));
+        return ProfileResponse.of(profiles.update(CurrentUser.id(jwt), field(body, "displayName"), field(body, "bio")), false);
     }
 
     private static ProfileService.Change field(JsonNode body, String name) {
