@@ -280,6 +280,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Users whose username starts with q: exact match first, then most followed */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{postId}": {
         parameters: {
             query?: never;
@@ -543,6 +560,17 @@ export interface components {
             items: components["schemas"]["UserListItem"][];
             /** @description null on the last page */
             nextCursor: string | null;
+        };
+        UserSearchResponse: {
+            items: components["schemas"]["UserSearchResult"][];
+        };
+        UserSearchResult: {
+            id: string;
+            username: string;
+            displayName: string | null;
+            avatarUrl: string | null;
+            /** Format: int64 */
+            followerCount: number;
         };
         CommentPage: {
             items: components["schemas"]["Comment"][];
@@ -1525,6 +1553,49 @@ export interface operations {
             };
             /** @description No user has this username */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                /** @description Username prefix; surrounding spaces, one leading @ and case are ignored */
+                q?: string;
+                /** @description 1 to 20, default 10 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to limit users; not paginated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSearchResponse"];
+                };
+            };
+            /** @description q shorter than 2 characters, or limit outside 1 to 20 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
