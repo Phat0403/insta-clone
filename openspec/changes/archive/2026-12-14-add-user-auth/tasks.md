@@ -33,7 +33,7 @@
 - [x] 6.1 Generate API types from the OpenAPI spec and build the auth API client (in-memory access token, bearer header, 401 -> single refresh + retry, single-flight + Web Locks); verify with Vitest tests for retry-once, concurrent calls triggering one refresh, and no token in localStorage.
 - [x] 6.2 Add routing with `RequireAuth` (redirect to `/login?next=`), session bootstrap via refresh on app start, proactive refresh timer, and the authenticated shell (nav with username, Home placeholder, Log out); verify with Testing Library tests for redirect and return-to-next.
 - [x] 6.3 Build sign-up and login pages with field-level error display from problem+json; verify with Testing Library tests for success navigation and a taken-username error.
-- [ ] 6.4 Add the Playwright E2E "sign up -> reload stays signed in -> log out -> log in" against the local compose stack (test profile with raised rate limits); verify it passes locally and in CI.
+- [x] 6.4 Add the Playwright E2E "sign up -> reload stays signed in -> log out -> log in" against the local compose stack (test profile with raised rate limits); verify it passes locally and in CI.
 
 ## 7. Documentation
 
