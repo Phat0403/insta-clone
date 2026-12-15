@@ -3,7 +3,7 @@
 Everything that hosts the application is created by Terraform in [`infra/terraform/`](../infra/terraform/),
 on GCP (compute, database, registry, secrets) and Cloudflare (DNS, CDN, R2, Pages). Terraform is
 applied by the owner from their own machine; CI only checks the code (`.github/workflows/infra.yml`).
-Deploying the application onto the VM is `add-continuous-deployment`'s job.
+Deploying the application onto the VM: [deployment.md](deployment.md).
 
 | Root | What | State prefix |
 |---|---|---|
@@ -135,6 +135,12 @@ token named `insta-<env>-r2-runtime`, limited to *Workers R2 Storage Bucket Item
 environment's two buckets. Its S3 access key id (the token id) and secret access key (SHA-256 of the
 token value) are stored as `<env>-r2-access-key-id` and `<env>-r2-secret-access-key`.
 
+Likewise the deployment's Cloudflare token `insta-<env>-pages-deploy` (*Pages Read/Write* on the
+account, nothing else) is the sensitive output `pages_deploy_token`;
+`deploy/scripts/sync-github-config.sh` stores it as the GitHub environment secret
+`CLOUDFLARE_API_TOKEN` ([deployment](deployment.md#first-deployment)). Set `google_client_id` in
+`terraform.tfvars` to enable "Continue with Google" in the deployed app.
+
 ### Rollback
 
 `terraform apply` of the previous commit. Full reset: teardown, then apply again.
@@ -156,10 +162,11 @@ token value) are stored as `<env>-r2-access-key-id` and `<env>-r2-secret-access-
 - **Cloud SQL** (standard mode) `insta-<env>`: Postgres 18, Enterprise `db-f1-micro`, 10 GB SSD
   auto-resize, private IP only, daily backups 02:00 (Vietnam) kept 7, no PITR, database and user
   `insta`. `deletion_protection` defaults to `false` so teardown is one command.
-- **Secrets** `<env>-db-password`, `<env>-r2-access-key-id`, `<env>-r2-secret-access-key` (label
-  `runtime-env=true`: injected into containers) and `<env>-origin-tls-cert`, `<env>-origin-tls-key`
-  (Caddy). Generated values are also in Terraform state, which is why the state bucket is private,
-  versioned and readable only by project owners.
+- **Secrets** `<env>-db-password`, `<env>-r2-access-key-id`, `<env>-r2-secret-access-key`,
+  `<env>-auth-jwt-secret` (48 random bytes, base64) (label `runtime-env=true`: injected into
+  containers) and `<env>-origin-tls-cert`, `<env>-origin-tls-key` (Caddy). Generated values are also
+  in Terraform state, which is why the state bucket is private, versioned and readable only by
+  project owners.
 - **Cloudflare:** proxied `A` record for the API hostname, Origin CA certificate for it, R2 bucket
   `insta-<env>-media` on the image hostname (no `r2.dev` URL, no listing, CORS: GET/HEAD/PUT from the
   web origin with `Content-Type`, `Content-Length`, `Cache-Control`), private R2 bucket
@@ -180,9 +187,11 @@ The deploy scripts read these instance metadata keys
 | `registry-url` | `asia-southeast1-docker.pkg.dev/instaclone-346341/insta` |
 | `web-hostname`, `api-hostname`, `img-hostname` | the three hostnames |
 | `media-bucket`, `uploads-bucket` | R2 bucket names |
-| `app-env` | dotenv lines for api and worker: `APP_STORAGE_ENDPOINT`, `APP_STORAGE_PUBLIC_ENDPOINT`, `APP_STORAGE_REGION=auto`, `APP_STORAGE_PATH_STYLE=true`, `APP_STORAGE_BUCKET`, `APP_STORAGE_UPLOADS_BUCKET`, `MEDIA_PUBLIC_BASE_URL` |
+| `app-env` | dotenv lines for api and worker: `APP_STORAGE_ENDPOINT`, `APP_STORAGE_PUBLIC_ENDPOINT`, `APP_STORAGE_REGION=auto`, `APP_STORAGE_PATH_STYLE=true`, `APP_STORAGE_BUCKET`, `APP_STORAGE_UPLOADS_BUCKET`, `MEDIA_PUBLIC_BASE_URL`, `APP_WEB_ALLOWED_ORIGINS` (the web origin), `AUTH_GOOGLE_CLIENT_ID` (variable `google_client_id`, may be empty) |
+| `runtime-secrets` | space-separated ids of the `runtime-env=true` secrets (the VM's identity may read them but not list secrets); each becomes an env var without the `<env>-` prefix, e.g. `DB_PASSWORD`, `AUTH_JWT_SECRET` |
 
-The same values (no secrets) are in `terraform output environment`.
+The same values (no secrets) are in `terraform output environment`; the Pages deploy token is the
+separate sensitive output `pages_deploy_token`.
 
 ## Cost
 

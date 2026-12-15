@@ -2,13 +2,13 @@
 
 ## 1. Backend run modes
 
-- [ ] 1.1 Add the `cloud` profile (Flyway disabled on startup, forward headers, config from environment variables) and the `migrate` profile that runs Flyway and exits with a non-zero code on failure; verify `MigrateModeIT` (Testcontainers) shows exit 0 with migrations applied, a broken migration gives a non-zero exit and an unchanged schema, and the API in `cloud` profile does not migrate on startup.
-- [ ] 1.2 Honor forwarded client IP from the trusted proxy; verify an IT where a request with `X-Forwarded-For: 203.0.113.7` from the trusted proxy address is seen by the API as `203.0.113.7`.
+- [x] 1.1 Add the `cloud` profile (Flyway disabled on startup, forward headers, config from environment variables) and the `migrate` profile that runs Flyway and exits with a non-zero code on failure; verify `MigrateModeIT` (Testcontainers) shows exit 0 with migrations applied, a broken migration gives a non-zero exit and an unchanged schema, and the API in `cloud` profile does not migrate on startup.
+- [x] 1.2 Honor forwarded client IP from the trusted proxy; verify an IT where a request with `X-Forwarded-For: 203.0.113.7` from the trusted proxy address is seen by the API as `203.0.113.7`.
 
 ## 2. Production runtime on the VM
 
-- [ ] 2.1 Write `deploy/compose.prod.yaml` (caddy, api, worker, valkey, postgres under `local-db`, migrate under `tools`, memory limits, health checks on the management port, `APP_IMAGE_TAG` variable); verify `docker compose -f deploy/compose.prod.yaml config` succeeds for both profiles.
-- [ ] 2.2 Write `deploy/Caddyfile` (origin cert, `/api/*` and `/v3/api-docs*` proxied, everything else 404, `CF-Connecting-IP` forwarding, JSON logs); verify locally with a self-signed cert that `/api/v1/health` proxies and `/actuator/health` returns 404.
+- [x] 2.1 Write `deploy/compose.prod.yaml` (caddy, api, worker, valkey, postgres under `local-db`, migrate under `tools`, memory limits, health checks on the management port, `APP_IMAGE_TAG` variable); verify `docker compose -f deploy/compose.prod.yaml config` succeeds for both profiles.
+- [x] 2.2 Write `deploy/Caddyfile` (origin cert, `/api/*` and `/v3/api-docs*` proxied, everything else 404, `CF-Connecting-IP` forwarding, JSON logs); verify locally with a self-signed cert that `/api/v1/health` proxies and `/actuator/health` returns 404.
 - [ ] 2.3 Write `deploy/scripts/render-env.sh` (metadata + every `runtime-env=true` labeled secret -> `/opt/insta/.env` mode 600, origin cert/key -> `/opt/insta/certs/`, `COMPOSE_PROFILES` by `db-mode`, `COMPOSE_FILE` = `compose.prod.yaml` + sorted `compose.prod.*.yaml` overlays); verify on the VM that the files are created with correct permissions and no secret is echoed to stdout.
 - [ ] 2.4 Write `deploy/scripts/deploy.sh <sha>` and `--rollback` (pull, start infra services, migrate, roll out api/worker with `--wait`, local rollback on failed wait, release records, bundle and image pruning); verify by hand on the VM: deploy a known-good SHA (health UP), deploy an image whose API fails to start (previous SHA restored, exit 20), and `--rollback` swaps current/previous.
 

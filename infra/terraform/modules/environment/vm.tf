@@ -23,7 +23,13 @@ locals {
     "APP_STORAGE_BUCKET=${cloudflare_r2_bucket.media.name}",
     "APP_STORAGE_UPLOADS_BUCKET=${cloudflare_r2_bucket.uploads.name}",
     "MEDIA_PUBLIC_BASE_URL=https://${local.img_hostname}",
+    "APP_WEB_ALLOWED_ORIGINS=${local.web_origin}",
+    "AUTH_GOOGLE_CLIENT_ID=${var.google_client_id}",
   ])
+
+  # Secret Manager ids the deploy scripts inject as environment variables (label runtime-env=true).
+  # Listed here because the VM's identity may read these secrets but not list the project's secrets.
+  runtime_secrets = join(" ", [for k, v in local.secrets : google_secret_manager_secret.this[k].secret_id if v.runtime_env])
 }
 
 resource "google_compute_instance" "vm" {
@@ -69,19 +75,20 @@ resource "google_compute_instance" "vm" {
     startup-script         = file("${path.module}/templates/startup.sh")
 
     # Read by the deploy scripts (add-continuous-deployment).
-    environment    = var.environment_name
-    db-mode        = local.standard ? "cloudsql" : "local"
-    db-host        = local.standard ? google_sql_database_instance.db[0].private_ip_address : ""
-    db-name        = "insta"
-    db-user        = "insta"
-    secret-prefix  = "${var.environment_name}-"
-    registry-url   = local.registry_url
-    web-hostname   = local.web_hostname
-    api-hostname   = local.api_hostname
-    img-hostname   = local.img_hostname
-    media-bucket   = cloudflare_r2_bucket.media.name
-    uploads-bucket = cloudflare_r2_bucket.uploads.name
-    app-env        = local.app_env
+    environment     = var.environment_name
+    db-mode         = local.standard ? "cloudsql" : "local"
+    db-host         = local.standard ? google_sql_database_instance.db[0].private_ip_address : ""
+    db-name         = "insta"
+    db-user         = "insta"
+    secret-prefix   = "${var.environment_name}-"
+    registry-url    = local.registry_url
+    web-hostname    = local.web_hostname
+    api-hostname    = local.api_hostname
+    img-hostname    = local.img_hostname
+    media-bucket    = cloudflare_r2_bucket.media.name
+    uploads-bucket  = cloudflare_r2_bucket.uploads.name
+    app-env         = local.app_env
+    runtime-secrets = local.runtime_secrets
   }
 
   depends_on = [

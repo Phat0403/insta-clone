@@ -1,0 +1,27 @@
+# Deployed environments (SPRING_PROFILES_ACTIVE=cloud). Every value comes from environment variables
+# that deploy/scripts/render-env.sh writes to /opt/insta/.env from the VM metadata ("app-env" and the
+# db-* keys) and from Secret Manager (secrets labeled runtime-env=true, e.g. demo-db-password ->
+# DB_PASSWORD). Placeholders without a default are required: startup fails when one is missing.
+# Also required (bound in application.yaml or by relaxed binding): AUTH_JWT_SECRET,
+# MEDIA_PUBLIC_BASE_URL, APP_STORAGE_ENDPOINT, APP_STORAGE_BUCKET, APP_STORAGE_UPLOADS_BUCKET.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:valkey}
+      port: ${REDIS_PORT:6379}
+  flyway:
+    # The deployment runs migrations before rollout (profile "migrate"); the API never migrates on
+    # startup, so an older image never meets migrations it does not know.
+    enabled: false
+
+app:
+  storage:
+    access-key: ${R2_ACCESS_KEY_ID}
+    secret-key: ${R2_SECRET_ACCESS_KEY}
+  web:
+    # The web app origin, e.g. https://insta.<domain> (comma-separated for several).
+    allowed-origins: ${APP_WEB_ALLOWED_ORIGINS}

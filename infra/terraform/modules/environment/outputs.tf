@@ -83,6 +83,16 @@ output "uploads_bucket" {
   value = cloudflare_r2_bucket.uploads.name
 }
 
+output "google_client_id" {
+  value = var.google_client_id
+}
+
+output "pages_deploy_token" {
+  description = "Cloudflare token for Wrangler (Pages read/write on the account); stored in GitHub as CLOUDFLARE_API_TOKEN."
+  value       = cloudflare_account_token.pages_deploy.value
+  sensitive   = true
+}
+
 output "secret_names" {
   description = "Secret Manager secret ids of this environment, by short name."
   value       = { for k, s in google_secret_manager_secret.this : k => s.secret_id }

@@ -9,6 +9,9 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 public class ApiApplication {
 
     public static void main(String[] args) {
+        if (MigrateMode.requested(args)) {
+            System.exit(MigrateMode.run(args));
+        }
         SpringApplication.run(ApiApplication.class, args);
     }
 }
