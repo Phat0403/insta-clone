@@ -92,6 +92,8 @@ services:
       SPRING_DATA_REDIS_PORT: "6379"
       # e2e raises the auth rate limits: browser tests sign up and log in repeatedly.
       SPRING_PROFILES_ACTIVE: local,e2e
+      # Google OAuth Web client ID from the shell or deploy/.env; empty keeps Google sign-in off.
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

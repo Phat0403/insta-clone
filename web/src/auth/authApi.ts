@@ -4,6 +4,7 @@ import { clearSession, setSession, type AuthResponse } from "./session";
 
 export type SignupRequest = components["schemas"]["SignupRequest"];
 export type LoginRequest = components["schemas"]["LoginRequest"];
+export type GoogleLoginRequest = components["schemas"]["GoogleLoginRequest"];
 export type Me = components["schemas"]["Me"];
 
 export async function signup(body: SignupRequest): Promise<AuthResponse> {
@@ -17,6 +18,16 @@ export async function signup(body: SignupRequest): Promise<AuthResponse> {
 export async function login(body: LoginRequest): Promise<AuthResponse> {
   const session = await readJson<AuthResponse>(
     await rawFetch("/api/v1/auth/login", jsonBody(body)),
+  );
+  setSession(session);
+  return session;
+}
+
+/** Signs in with the ID token Google Identity Services handed over; creates or links the account. */
+export async function loginWithGoogle(credential: string): Promise<AuthResponse> {
+  const body: GoogleLoginRequest = { credential };
+  const session = await readJson<AuthResponse>(
+    await rawFetch("/api/v1/auth/google", jsonBody(body)),
   );
   setSession(session);
   return session;

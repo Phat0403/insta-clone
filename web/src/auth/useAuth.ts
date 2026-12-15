@@ -10,6 +10,7 @@ export type AuthState =
 export interface AuthContextValue {
   state: AuthState;
   login: typeof authApi.login;
+  loginWithGoogle: typeof authApi.loginWithGoogle;
   signup: typeof authApi.signup;
   logout: typeof authApi.logout;
 }

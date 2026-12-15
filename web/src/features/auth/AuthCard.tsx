@@ -115,19 +115,6 @@ export function OrDivider() {
   );
 }
 
-/** A plain round "f" mark (not Facebook's artwork); `inverted` draws it white for blue buttons. */
-export function FacebookIcon({ inverted = false }: { inverted?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
-      <circle cx="12" cy="12" r="12" fill={inverted ? "#fff" : "#0866ff"} />
-      <path
-        d="M13.4 21.9v-7.6h2.6l.4-3h-3V9.4c0-.9.2-1.5 1.5-1.5h1.6V5.2a21 21 0 0 0-2.3-.1c-2.3 0-3.9 1.4-3.9 4v2.2H7.7v3h2.6v7.6"
-        fill={inverted ? "#0095f6" : "#fff"}
-      />
-    </svg>
-  );
-}
-
 function GetTheApp() {
   return (
     <div className="flex flex-col items-center gap-4 pt-2 text-sm">

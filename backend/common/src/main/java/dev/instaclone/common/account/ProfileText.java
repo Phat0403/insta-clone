@@ -39,6 +39,24 @@ public final class ProfileText {
         return new Result(value, null);
     }
 
+    /**
+     * A display name from a source we cannot send back to the user to fix (a provider's profile
+     * name): normalized like {@link #displayName}, control characters dropped and cut to
+     * {@link #DISPLAY_NAME_MAX} code points. Null when nothing is left.
+     */
+    public static String fittedDisplayName(String raw) {
+        String value = normalize(raw, false);
+        if (value == null) {
+            return null;
+        }
+        StringBuilder fitted = new StringBuilder(value.length());
+        value.codePoints()
+                .filter(cp -> Character.getType(cp) != Character.CONTROL)
+                .limit(DISPLAY_NAME_MAX)
+                .forEach(fitted::appendCodePoint);
+        return normalize(fitted.toString(), false);
+    }
+
     public static Result bio(String raw) {
         String value = normalize(raw, true);
         if (value != null && hasControlCharacters(value, true)) {

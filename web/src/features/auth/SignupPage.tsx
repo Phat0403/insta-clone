@@ -4,9 +4,9 @@ import { ApiError } from "@/api/client";
 import { safeNext } from "@/auth/safeNext";
 import { useAuth } from "@/auth/useAuth";
 import { InertButton } from "@/components/InertButton";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { AuthCard, FacebookIcon, FloatingField, OrDivider } from "./AuthCard";
+import { Button } from "@/components/ui/button";
+import { AuthCard, FloatingField, OrDivider } from "./AuthCard";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 type Field = "email" | "username" | "password";
 
@@ -17,7 +17,7 @@ const FIELDS: { name: Field; label: string; type: string; autoComplete: string }
 ];
 
 export function SignupPage() {
-  const { state, signup } = useAuth();
+  const { state, signup, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -56,6 +56,19 @@ export function SignupPage() {
     }
   }
 
+  async function onGoogleCredential(credential: string) {
+    setSubmitting(true);
+    setError(null);
+    setFieldErrors({});
+    try {
+      await loginWithGoogle(credential);
+      navigate(next, { replace: true });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not reach the server. Try again.");
+      setSubmitting(false);
+    }
+  }
+
   return (
     <AuthCard
       footer={
@@ -73,10 +86,13 @@ export function SignupPage() {
       <p className="text-center text-base font-semibold leading-5 text-muted-foreground">
         Sign up to see photos and videos from your friends.
       </p>
-      <InertButton className={cn(buttonVariants({ size: "sm" }), "mt-4 w-full")}>
-        <FacebookIcon inverted />
-        Log in with Facebook
-      </InertButton>
+      <div className="mt-4 w-full">
+        <GoogleSignInButton
+          text="signup_with"
+          onCredential={(credential) => void onGoogleCredential(credential)}
+          onError={setError}
+        />
+      </div>
       <OrDivider />
       <form onSubmit={onSubmit} className="flex w-full flex-col gap-1.5" noValidate>
         {FIELDS.map(({ name, label, type, autoComplete }) => (

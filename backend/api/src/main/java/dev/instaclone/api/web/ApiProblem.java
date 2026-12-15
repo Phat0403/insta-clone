@@ -126,6 +126,21 @@ public class ApiProblem extends RuntimeException {
                 "The session is no longer valid. Log in again.", List.of(), null);
     }
 
+    public static ApiProblem invalidGoogleCredential() {
+        return new ApiProblem(HttpStatus.UNAUTHORIZED, "/problems/invalid-google-credential", "Google sign-in failed",
+                "Google sign-in could not be verified. Try again.", List.of(), null);
+    }
+
+    public static ApiProblem googleLoginDisabled() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/google-login-disabled", "Google sign-in not available",
+                "Google sign-in is not enabled on this server.", List.of(), null);
+    }
+
+    public static ApiProblem googleUnavailable() {
+        return new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "/problems/google-unavailable", "Google unavailable",
+                "Google sign-in is temporarily unavailable. Try again later.", List.of(), null);
+    }
+
     public static ApiProblem missingRequestedWithHeader() {
         return new ApiProblem(HttpStatus.FORBIDDEN, "/problems/missing-header", "Missing header",
                 "This request requires the header X-Requested-With: fetch.", List.of(), null);

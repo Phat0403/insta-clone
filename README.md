@@ -30,8 +30,9 @@ and bottom bars on phones, light and dark appearance (More → Switch appearance
 double-tap to like. Instagram features this app does not have yet are shown as inert controls
 (they do nothing, show "Coming soon" on hover and are announced as unavailable): Explore, Reels,
 Messages, Notifications, stories, Share, Save, the Saved and Tagged profile tabs, highlights,
-View archive, Message, account switching, "Forgot password?", Facebook login, the app store
-badges, footer links, and the emoji, location and accessibility options when creating a post.
+View archive, Message, account switching, "Forgot password?", "Continue with Google" until Google
+sign-in is configured (see below), the app store badges, footer links, and the emoji, location
+and accessibility options when creating a post.
 
 ## Prerequisites
 
@@ -99,6 +100,27 @@ browser tests can sign up repeatedly.
 
 Stop everything with `docker compose -f deploy/compose.dev.yaml down` (add `-v` to delete the
 local data).
+
+### Sign in with Google (optional)
+
+"Continue with Google" on the login and sign-up pages needs an OAuth client from Google. Without
+one the button is inert and the API answers `POST /api/v1/auth/google` with 404.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), open **Google Auth
+   Platform** (set up the OAuth consent screen first if asked: app name, support email, audience
+   External, and add yourself as a test user while the app is in testing).
+2. **Clients → Create client**, type **Web application**. Under **Authorized JavaScript
+   origins** add `http://localhost:5173` (and your deployed web origin, e.g.
+   `https://app.<domain>`). No redirect URIs are needed: the button uses a popup.
+3. Copy the client ID (`…apps.googleusercontent.com`; it is public, no client secret is used) and
+   set it in both places, in untracked files:
+   - API: env var `AUTH_GOOGLE_CLIENT_ID` (property `app.auth.google.client-id`). For
+     `./mvnw -pl api spring-boot:run` export it in the shell; for the compose `app` profile put
+     `AUTH_GOOGLE_CLIENT_ID=…` in `deploy/.env` and recreate the api container.
+   - Web: `VITE_GOOGLE_CLIENT_ID=…` in `web/.env.local` (see [`web/.env.example`](web/.env.example)),
+     then restart `npm run dev`. Production builds read it at build time.
+
+See [`docs/architecture/auth.md`](docs/architecture/auth.md#sign-in-with-google) for how it works.
 
 ## Tests
 

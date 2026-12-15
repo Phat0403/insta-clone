@@ -5,10 +5,11 @@ import { safeNext } from "@/auth/safeNext";
 import { useAuth } from "@/auth/useAuth";
 import { InertButton } from "@/components/InertButton";
 import { Button } from "@/components/ui/button";
-import { AuthCard, FacebookIcon, FloatingField, OrDivider } from "./AuthCard";
+import { AuthCard, FloatingField, OrDivider } from "./AuthCard";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 export function LoginPage() {
-  const { state, login } = useAuth();
+  const { state, login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -27,6 +28,18 @@ export function LoginPage() {
     setError(null);
     try {
       await login({ identifier, password });
+      navigate(next, { replace: true });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not reach the server. Try again.");
+      setSubmitting(false);
+    }
+  }
+
+  async function onGoogleCredential(credential: string) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await loginWithGoogle(credential);
       navigate(next, { replace: true });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not reach the server. Try again.");
@@ -79,11 +92,12 @@ export function LoginPage() {
         </Button>
       </form>
       <OrDivider />
-      {/* Not "Log in with Facebook": tests find the submit button by the substring "Log in". */}
-      <InertButton className="flex items-center gap-2 text-sm font-semibold text-primary">
-        <FacebookIcon />
-        Continue with Facebook
-      </InertButton>
+      {/* Never named "Log in with …": tests find the submit button by the substring "Log in". */}
+      <GoogleSignInButton
+        text="continue_with"
+        onCredential={(credential) => void onGoogleCredential(credential)}
+        onError={setError}
+      />
       {error && (
         <p role="alert" className="mt-4 text-center text-sm text-destructive">
           {error}

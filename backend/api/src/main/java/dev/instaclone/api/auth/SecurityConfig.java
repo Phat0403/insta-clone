@@ -27,7 +27,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Stateless API security: every request authenticates with a bearer access token except sign-up,
- * login, refresh, logout, health and the OpenAPI document. No server-side session, no CSRF token
+ * login, Google sign-in, refresh, logout, health and the OpenAPI document. No server-side session, no CSRF token
  * (bearer tokens are not sent automatically; the refresh cookie is SameSite=Strict and refresh
  * requires a custom header).
  */
