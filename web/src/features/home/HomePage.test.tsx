@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { clearSession } from "@/auth/session";
 import { timeAgo } from "@/lib/timeAgo";
 import { fakeApi, json, postMedia, profile, session } from "@/test/fakeApi";
@@ -170,6 +170,35 @@ describe("home feed", () => {
         .getAllByRole("button")
         .map((entry) => entry.getAttribute("aria-label")),
     ).toEqual(["Your story", "Story by bob", "Story by cat"]);
+  });
+
+  it("shows a stories arrow only toward the side with more stories, and scrolls with it", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": signedIn,
+      "GET /api/v1/users/ana": () => json(200, profile("ana")),
+      "GET /api/v1/feed": () =>
+        json(200, { items: [post("1", { author: author("2", "bob") })], nextCursor: null }),
+    });
+    renderApp("/");
+    await screen.findByText("caption 1");
+    const tray = screen.getByRole("list", { name: "Stories" });
+    expect(screen.queryByRole("button", { name: "Next stories" })).not.toBeInTheDocument();
+
+    // jsdom has no layout: give the tray 600 px of content in a 400 px wide box.
+    Object.defineProperty(tray, "clientWidth", { configurable: true, value: 400 });
+    Object.defineProperty(tray, "scrollWidth", { configurable: true, value: 600 });
+    const scrollBy = vi.fn();
+    tray.scrollBy = scrollBy;
+    fireEvent.scroll(tray);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Next stories" }));
+    expect(scrollBy).toHaveBeenCalledWith({ left: 300, behavior: "smooth" });
+    expect(screen.queryByRole("button", { name: "Previous stories" })).not.toBeInTheDocument();
+
+    tray.scrollLeft = 200;
+    fireEvent.scroll(tray);
+    expect(await screen.findByRole("button", { name: "Previous stories" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next stories" })).not.toBeInTheDocument();
   });
 
   it("likes a post once when its photo is double-clicked, with a heart over it", async () => {
