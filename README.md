@@ -25,6 +25,14 @@ instead of fanned out: [`docs/architecture/feed.md`](docs/architecture/feed.md).
 are buffered in Valkey and applied every 5 seconds:
 [`docs/architecture/counters.md`](docs/architecture/counters.md#like-counts-buffered).
 
+The web app follows Instagram's layout: a sidebar on wide screens, an icon rail on tablets, top
+and bottom bars on phones, light and dark appearance (More → Switch appearance), and
+double-tap to like. Instagram features this app does not have yet are shown as inert controls
+(they do nothing, show "Coming soon" on hover and are announced as unavailable): Explore, Reels,
+Messages, Notifications, stories, Share, Save, the Saved and Tagged profile tabs, highlights,
+View archive, Message, account switching, "Forgot password?", Facebook login, the app store
+badges, footer links, and the emoji, location and accessibility options when creating a post.
+
 ## Prerequisites
 
 - JDK 25 (`java -version`)

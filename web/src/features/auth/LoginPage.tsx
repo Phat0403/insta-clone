@@ -3,11 +3,9 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { safeNext } from "@/auth/safeNext";
 import { useAuth } from "@/auth/useAuth";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { InertButton } from "@/components/InertButton";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { AuthCard } from "./AuthCard";
+import { AuthCard, FacebookIcon, FloatingField, OrDivider } from "./AuthCard";
 
 export function LoginPage() {
   const { state, login } = useAuth();
@@ -38,52 +36,62 @@ export function LoginPage() {
 
   return (
     <AuthCard
-      subtitle="Log in to see photos from your friends."
+      phone
       footer={
         <>
           Don&apos;t have an account?{" "}
           <Link
             to={`/signup${params.size ? `?${params}` : ""}`}
-            className="font-semibold text-primary"
+            className="font-semibold text-primary hover:text-primary/80"
           >
             Sign up
           </Link>
         </>
       }
     >
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <div className="space-y-2">
-          <Label htmlFor="identifier">Username or email</Label>
-          <Input
-            id="identifier"
-            autoComplete="username"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            required
-            disabled={submitting}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            disabled={submitting}
-          />
-        </div>
-        <Button type="submit" className="w-full" disabled={submitting || !identifier || !password}>
+      <form onSubmit={onSubmit} className="mt-6 flex w-full flex-col gap-1.5" noValidate>
+        <FloatingField
+          id="identifier"
+          label="Username or email"
+          autoComplete="username"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          required
+          disabled={submitting}
+        />
+        <FloatingField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          disabled={submitting}
+        />
+        <Button
+          type="submit"
+          size="sm"
+          className="mt-2 w-full"
+          disabled={submitting || !identifier || !password}
+        >
           {submitting ? "Logging in…" : "Log in"}
         </Button>
       </form>
+      <OrDivider />
+      {/* Not "Log in with Facebook": tests find the submit button by the substring "Log in". */}
+      <InertButton className="flex items-center gap-2 text-sm font-semibold text-primary">
+        <FacebookIcon />
+        Continue with Facebook
+      </InertButton>
+      {error && (
+        <p role="alert" className="mt-4 text-center text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <InertButton className="mt-4 text-sm text-foreground hover:underline">
+        Forgot password?
+      </InertButton>
     </AuthCard>
   );
 }

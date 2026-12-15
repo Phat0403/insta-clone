@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { FieldMessage } from "@/features/auth/AuthCard";
 import { AvatarEditor } from "./AvatarEditor";
 import { codePointLength, useProfile, useUpdateProfile, type Profile } from "./profileApi";
@@ -64,7 +65,7 @@ function EditProfileForm({ profile }: { profile: Profile }) {
     const remaining = LIMITS[field] - codePointLength(values[field]);
     return (
       <span
-        className={remaining < 0 ? "text-destructive" : "text-muted-foreground"}
+        className={cn("text-xs", remaining < 0 ? "text-destructive" : "text-muted-foreground")}
         data-testid={`${field}-remaining`}
       >
         {remaining}
@@ -73,17 +74,20 @@ function EditProfileForm({ profile }: { profile: Profile }) {
   }
 
   return (
-    <section className="mx-auto max-w-xl">
-      <h1 className="mb-6 text-xl font-semibold">Edit profile</h1>
+    <section className="mx-auto max-w-[706px] px-4 py-6 md:py-9">
+      <h1 className="mb-8 text-xl font-bold">Edit profile</h1>
       <AvatarEditor profile={profile} />
-      <form onSubmit={onSubmit} className="space-y-6 rounded-lg border bg-card p-6" noValidate>
-        <div className="space-y-2">
-          <div className="flex justify-between text-xs">
-            <Label htmlFor="displayName">Name</Label>
+      <form onSubmit={onSubmit} className="space-y-8" noValidate>
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <Label htmlFor="displayName" className="text-base font-bold">
+              Name
+            </Label>
             {counter("displayName")}
           </div>
           <Input
             id="displayName"
+            className="h-11 rounded-xl px-4"
             value={values.displayName}
             onChange={(e) => setValues((v) => ({ ...v, displayName: e.target.value }))}
             aria-invalid={fieldErrors.displayName ? true : undefined}
@@ -92,14 +96,17 @@ function EditProfileForm({ profile }: { profile: Profile }) {
           <FieldMessage id="displayName-error" message={fieldErrors.displayName} />
         </div>
 
-        <div className="space-y-2">
-          <div className="flex justify-between text-xs">
-            <Label htmlFor="bio">Bio</Label>
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <Label htmlFor="bio" className="text-base font-bold">
+              Bio
+            </Label>
             {counter("bio")}
           </div>
           <Textarea
             id="bio"
-            rows={4}
+            rows={3}
+            className="resize-none rounded-xl px-4 py-3"
             value={values.bio}
             onChange={(e) => setValues((v) => ({ ...v, bio: e.target.value }))}
             aria-invalid={fieldErrors.bio ? true : undefined}
@@ -110,16 +117,20 @@ function EditProfileForm({ profile }: { profile: Profile }) {
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
-        <div className="flex gap-3">
+        <div className="flex justify-end gap-3">
           <Button
             type="button"
-            variant="outline"
-            className="flex-1"
+            variant="secondary"
+            className="h-11 flex-1 md:w-32 md:flex-none"
             onClick={() => navigate(`/${profile.username}`)}
           >
             Cancel
           </Button>
-          <Button type="submit" className="flex-1" disabled={update.isPending}>
+          <Button
+            type="submit"
+            className="h-11 flex-1 md:w-[252px] md:flex-none"
+            disabled={update.isPending}
+          >
             {update.isPending ? "Saving…" : "Save"}
           </Button>
         </div>

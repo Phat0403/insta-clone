@@ -84,7 +84,7 @@ describe("following", () => {
     renderApp("/ana_dev/followers");
 
     expect(await screen.findByRole("link", { name: /fan_1/ })).toHaveAttribute("href", "/fan_1");
-    const rows = screen.getAllByRole("listitem");
+    const rows = within(screen.getByRole("list", { name: "Followers" })).getAllByRole("listitem");
     expect(within(rows[0]!).getByRole("button", { name: "Following" })).toBeInTheDocument();
     expect(within(rows[2]!).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText("fan_3")).not.toBeInTheDocument();

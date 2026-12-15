@@ -15,7 +15,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel("Username or email").fill(username);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
 }
 
 test("edit my profile and see it as another user", async ({ browser, request }) => {

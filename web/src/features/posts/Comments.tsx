@@ -1,12 +1,13 @@
 // Comment rows ported from vibeX src/pages/PostDetail.tsx (MIT, see THIRD_PARTY_NOTICES.md).
-import { Trash2 } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { Loader2, PlusCircle, Smile, Trash2 } from "lucide-react";
+import { useId, useState, type FormEvent, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/useAuth";
+import { InertButton } from "@/components/InertButton";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Button } from "@/components/ui/button";
 import { codePointLength } from "@/features/profile/profileApi";
+import { timeAgo } from "@/lib/timeAgo";
 import { cn } from "@/lib/utils";
 import {
   MAX_COMMENT,
@@ -31,22 +32,27 @@ export function CommentList({ post }: { post: Post }) {
   return (
     <>
       {items.length > 0 && (
-        <ul className="space-y-3" aria-label="Comments">
+        <ul className="space-y-4" aria-label="Comments">
           {items.map((comment) => (
             <CommentRow key={comment.id} comment={comment} post={post} />
           ))}
         </ul>
       )}
       {comments.hasNextPage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground"
+        <button
+          type="button"
+          aria-label="Load more comments"
+          title="Load more comments"
+          className="mx-auto mt-4 flex h-10 w-10 items-center justify-center rounded-full hover:opacity-50"
           disabled={comments.isFetchingNextPage}
           onClick={() => void comments.fetchNextPage()}
         >
-          {comments.isFetchingNextPage ? "Loading…" : "Load more comments"}
-        </Button>
+          {comments.isFetchingNextPage ? (
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          ) : (
+            <PlusCircle className="h-6 w-6" />
+          )}
+        </button>
       )}
     </>
   );
@@ -75,34 +81,40 @@ function CommentRow({ comment, post }: { comment: Comment; post: Post }) {
           </Link>
           {comment.text}
         </p>
-        <time dateTime={comment.createdAt} className="text-xs text-muted-foreground">
-          {new Date(comment.createdAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })}
-        </time>
+        <div className="mt-1 flex h-4 items-center gap-3 text-xs text-muted-foreground">
+          <time dateTime={comment.createdAt}>{timeAgo(comment.createdAt)}</time>
+          {canDelete && (
+            <button
+              type="button"
+              aria-label={`Delete comment by ${comment.author.username}`}
+              title="Delete comment"
+              disabled={deleteComment.isPending}
+              onClick={() => deleteComment.mutate(comment.id)}
+              className="hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
         {deleteComment.isError && (
           <p className="text-xs text-destructive" role="alert">
             Couldn&apos;t delete this comment.
           </p>
         )}
       </div>
-      {canDelete && (
-        <button
-          type="button"
-          aria-label={`Delete comment by ${comment.author.username}`}
-          disabled={deleteComment.isPending}
-          onClick={() => deleteComment.mutate(comment.id)}
-          className="h-8 w-8 shrink-0 rounded-full text-muted-foreground opacity-60 hover:text-destructive hover:opacity-100 group-hover:opacity-100"
-        >
-          <Trash2 className="mx-auto h-4 w-4" />
-        </button>
-      )}
     </li>
   );
 }
 
-export function CommentForm({ postId }: { postId: string }) {
+export function CommentForm({
+  postId,
+  textareaRef,
+  className,
+}: {
+  postId: string;
+  textareaRef?: Ref<HTMLTextAreaElement>;
+  className?: string;
+}) {
   const inputId = useId();
   const addComment = useAddComment(postId);
   const [text, setText] = useState("");
@@ -120,28 +132,30 @@ export function CommentForm({ postId }: { postId: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="border-t p-4">
-      <div className="flex items-end gap-2">
+    <form onSubmit={onSubmit} className={cn("border-t border-border px-4 py-1.5", className)}>
+      <div className="flex items-center gap-3">
+        <InertButton aria-label="Emoji" className="-ml-1 p-1 hover:opacity-50">
+          <Smile className="h-6 w-6" />
+        </InertButton>
         <label htmlFor={inputId} className="sr-only">
           Add a comment
         </label>
         <textarea
+          ref={textareaRef}
           id={inputId}
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Add a comment…"
           rows={1}
-          className="max-h-24 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
+          className="max-h-20 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
         />
-        <Button
+        <button
           type="submit"
-          variant="ghost"
-          size="sm"
-          className="font-semibold text-primary"
+          className="text-sm font-semibold text-primary hover:text-foreground disabled:opacity-30 disabled:hover:text-primary"
           disabled={length === 0 || tooLong || addComment.isPending}
         >
           Post
-        </Button>
+        </button>
       </div>
       {length > 0 && (
         <p

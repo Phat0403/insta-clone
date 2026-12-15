@@ -34,5 +34,8 @@ test("upload an avatar, see it on the profile, remove it", async ({ page }) => {
   await expect(page.getByRole("img")).toHaveCount(0);
   await page.goto(`/${username}`);
   await expect(page.getByRole("img")).toHaveCount(0);
-  await expect(page.getByText(username[0]!.toUpperCase(), { exact: true })).toBeVisible();
+  // Scoped to the page content: the navigation also shows the signed-in user's initial.
+  await expect(
+    page.getByRole("main").getByText(username[0]!.toUpperCase(), { exact: true }),
+  ).toBeVisible();
 });

@@ -95,9 +95,19 @@ export async function login(page: Page, username: string) {
   await page.getByLabel("Username or email").fill(username);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  // The sidebar ("Main") from 768 px wide, the bottom tab bar ("Main mobile") below.
+  await expect(page.getByRole("navigation", { name: /^Main( mobile)?$/ })).toBeVisible();
   // A session refresh can still be queued or running (the dev server's StrictMode runs the startup
   // refresh twice); navigating away mid-rotation would replay the old refresh token. Refreshes
   // hold the "auth-refresh" Web Lock, so taking it once waits for all of them.
   await page.evaluate(() => navigator.locks.request("auth-refresh", () => undefined));
+}
+
+/** Logs out through the sidebar's More menu. */
+export async function logout(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Main", exact: true })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
 }

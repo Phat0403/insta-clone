@@ -40,7 +40,8 @@ test("create a two-photo post, see it in the grid, browse it, delete it", async 
   await grid.getByRole("link", { name: "Post with 2 photos" }).click();
   await expect(page).toHaveURL(postUrl);
 
-  await page.getByRole("button", { name: "Delete post" }).click();
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("menuitem", { name: "Delete post" }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect(page).toHaveURL(new RegExp(`/${username}$`));

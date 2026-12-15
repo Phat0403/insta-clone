@@ -180,7 +180,36 @@ describe("post page", () => {
     renderApp("/p/900");
 
     await screen.findByRole("img", { name: "Photo 1 of 2 by ana_dev" });
-    expect(screen.queryByRole("button", { name: "Delete post" })).not.toBeInTheDocument();
+    const options = screen.getByRole("button", { name: "More options" });
+    expect(options).toHaveAttribute("aria-disabled", "true");
+    expect(options).not.toHaveAttribute("aria-haspopup");
+    await userEvent.click(options);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Delete post" })).not.toBeInTheDocument();
+  });
+
+  it("closes the post menu on Cancel and on Escape, back on its button", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": signedInAs("ana_dev"),
+      "GET /api/v1/posts/900": () => json(200, post()),
+      "GET /api/v1/posts/900/comments": () => json(200, { items: [], nextCursor: null }),
+    });
+    renderApp("/p/900");
+    const options = await screen.findByRole("button", { name: "More options" });
+
+    await userEvent.click(options);
+    expect(options).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Delete post" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    await userEvent.click(options);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(options).toHaveFocus();
   });
 
   it("deletes after confirmation and goes back to the profile", async () => {
@@ -194,7 +223,8 @@ describe("post page", () => {
     });
     renderApp("/p/900");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Delete post" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More options" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete post" }));
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Delete this post?");
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
