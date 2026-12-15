@@ -21,6 +21,13 @@ output "environment" {
     r2_endpoint                = module.environment.r2_endpoint
     media_bucket               = module.environment.media_bucket
     uploads_bucket             = module.environment.uploads_bucket
+    google_client_id           = module.environment.google_client_id
     secret_names               = module.environment.secret_names
   }
+}
+
+output "pages_deploy_token" {
+  description = "Cloudflare Pages deploy token; deploy/scripts/sync-github-config.sh stores it as the GitHub secret CLOUDFLARE_API_TOKEN."
+  value       = module.environment.pages_deploy_token
+  sensitive   = true
 }

@@ -51,6 +51,7 @@ module "environment" {
   hostname_prefix       = var.hostname_prefix
   cloudflare_account_id = var.cloudflare_account_id
   cost_mode             = var.cost_mode
+  google_client_id      = var.google_client_id
   machine_type          = var.machine_type
   deletion_protection   = var.deletion_protection
   retain_cloud_sql      = var.retain_cloud_sql

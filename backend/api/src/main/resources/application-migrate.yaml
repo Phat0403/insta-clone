@@ -1,0 +1,5 @@
+# One-shot migration run (SPRING_PROFILES_ACTIVE=cloud,migrate): ApiApplication starts only the data
+# source and Flyway (MigrateMode), applies pending migrations and exits 0, or non-zero on failure.
+spring:
+  flyway:
+    enabled: true

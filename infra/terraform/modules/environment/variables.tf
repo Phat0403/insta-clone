@@ -50,6 +50,12 @@ variable "cost_mode" {
   }
 }
 
+variable "google_client_id" {
+  description = "Google OAuth Web client ID for \"Continue with Google\" (public, not a secret); empty turns Google sign-in off. Its authorized JavaScript origins must include the web origin."
+  type        = string
+  default     = ""
+}
+
 variable "machine_type" {
   description = "VM machine type; null picks the cost mode default (e2-medium standard, e2-small economy)."
   type        = string

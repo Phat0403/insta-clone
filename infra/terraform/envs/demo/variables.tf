@@ -32,6 +32,12 @@ variable "cost_mode" {
   default     = "standard"
 }
 
+variable "google_client_id" {
+  description = "Google OAuth Web client ID (public); empty turns Google sign-in off."
+  type        = string
+  default     = ""
+}
+
 variable "machine_type" {
   type    = string
   default = null

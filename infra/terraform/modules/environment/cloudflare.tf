@@ -192,3 +192,38 @@ resource "cloudflare_account_token" "r2_runtime" {
     }
   }
 }
+
+# ---- Pages deploy token for CD -------------------------------------------------------------------
+
+# The deployment workflow publishes the web build with Wrangler and rolls it back through the Pages
+# API. Cloudflare has no keyless federation for GitHub Actions, so this account-owned token (Pages
+# read/write on this account, nothing else) is stored as the GitHub environment secret
+# CLOUDFLARE_API_TOKEN by deploy/scripts/sync-github-config.sh. Rotate: terraform apply -replace.
+locals {
+  pages_permission_names = ["Pages Read", "Pages Write"]
+  pages_permissions_by_name = {
+    for g in data.cloudflare_account_api_token_permission_groups_list.all.result : g.name => g.id...
+    if contains(local.pages_permission_names, g.name) && contains(g.scopes, "com.cloudflare.api.account")
+  }
+  pages_permission_ids = [for ids in values(local.pages_permissions_by_name) : ids[0]]
+}
+
+resource "cloudflare_account_token" "pages_deploy" {
+  account_id = var.cloudflare_account_id
+  name       = "${local.name}-pages-deploy"
+
+  policies = [{
+    effect            = "allow"
+    permission_groups = [for id in local.pages_permission_ids : { id = id }]
+    resources = jsonencode({
+      "com.cloudflare.api.account.${var.cloudflare_account_id}" = "*"
+    })
+  }]
+
+  lifecycle {
+    precondition {
+      condition     = length(local.pages_permissions_by_name) == length(local.pages_permission_names)
+      error_message = "Cloudflare permission groups ${join(", ", local.pages_permission_names)} not found; check the Terraform token has Account API Tokens: Edit."
+    }
+  }
+}

@@ -1,0 +1,131 @@
+# Production runtime on an environment VM (docs/deployment.md). Not started by hand: the deployment
+# copies this directory to /opt/insta/<sha>/ and runs scripts/deploy.sh, which writes /opt/insta/.env
+# (scripts/render-env.sh) with every variable used below plus COMPOSE_FILE and COMPOSE_PROFILES, so
+# on the VM `cd /opt/insta && sudo docker compose ps|logs|exec ...` works without flags.
+#
+# Profiles: local-db = Postgres container (economy cost mode, db-mode=local); tools = one-shot
+# migrate (never started by `up`). Memory limits fit an e2-medium (4 GB); render-env.sh lowers them
+# on an e2-small. Ports: only Caddy publishes 80/443; api 8080 and every management port (8081)
+# stay on the compose network.
+name: insta
+
+x-app-env: &app-env
+  env_file:
+    - path: ${INSTA_HOME:?}/.env
+
+x-readiness: &readiness
+  test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
+  interval: 10s
+  timeout: 3s
+  retries: 6
+  start_period: 180s
+  start_interval: 3s
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_HOSTNAME: ${API_HOSTNAME:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${INSTA_HOME:?}/certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: ${CADDY_MEM_LIMIT:-64m}
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    restart: unless-stopped
+    # A cache: no persistence; when full, the least recently used keys go (timelines rebuild from
+    # Postgres, buffered like counts are reconciled by the worker).
+    command:
+      - valkey-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - ${VALKEY_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: ${VALKEY_MEM_LIMIT:-320m}
+
+  postgres:
+    profiles: ["local-db"]
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?}
+      POSTGRES_USER: ${DB_USER:?}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
+
+  # deploy.sh rolls the worker out before the api: the worker must know new job types before the
+  # api creates them (docs/runbooks/media-pipeline.md).
+  worker:
+    <<: *app-env
+    image: ${REGISTRY_URL:?}/worker:${APP_IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+      # db-f1-micro allows ~25 connections (3 reserved): worker 6 + api 8 + migrate 2 stays under it.
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${WORKER_DB_POOL:-6}
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+        required: false
+    healthcheck: *readiness
+    stop_grace_period: 40s
+    mem_limit: ${WORKER_MEM_LIMIT:-768m}
+
+  api:
+    <<: *app-env
+    image: ${REGISTRY_URL:?}/api:${APP_IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${API_DB_POOL:-8}
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+        required: false
+    healthcheck: *readiness
+    mem_limit: ${API_MEM_LIMIT:-1200m}
+
+  # One-shot: applies the release's migrations and exits (non-zero on failure). deploy.sh runs it with
+  # `docker compose run --rm --no-deps migrate` after starting the database.
+  migrate:
+    <<: *app-env
+    profiles: ["tools"]
+    image: ${REGISTRY_URL:?}/api:${APP_IMAGE_TAG:?}
+    restart: "no"
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud,migrate
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 2
+    mem_limit: ${MIGRATE_MEM_LIMIT:-512m}
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:

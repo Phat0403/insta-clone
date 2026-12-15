@@ -88,12 +88,11 @@ http://localhost:5173/status shows the API as **Operational** with version `dev`
 ## Configuration
 
 Local runs need no configuration: the `local` Spring profile (the default) matches the compose
-ports and includes a development-only JWT secret. Deployed environments must set:
-
-| Env var | Purpose |
-|---|---|
-| `AUTH_JWT_SECRET` | Signs access tokens; at least 32 bytes, e.g. `openssl rand -base64 48`. The API refuses to start without it |
-| `SPRING_PROFILES_ACTIVE` | Must not include `local` (that profile carries the development secret and auto-migrates) |
+ports and includes a development-only JWT secret. Deployed environments run the `cloud` profile,
+which reads every setting (database, Valkey, R2, `AUTH_JWT_SECRET`, web origin, ...) from
+environment variables the deployment renders from Terraform and Secret Manager, and never migrates
+on startup: see [`docs/deployment.md`](docs/deployment.md#configuration). `SPRING_PROFILES_ACTIVE`
+must never include `local` there (that profile carries the development secret and auto-migrates).
 
 The compose `app` profile also activates `e2e`, which raises the login and sign-up rate limits so
 browser tests can sign up repeatedly.
@@ -110,8 +109,8 @@ one the button is inert and the API answers `POST /api/v1/auth/google` with 404.
    Platform** (set up the OAuth consent screen first if asked: app name, support email, audience
    External, and add yourself as a test user while the app is in testing).
 2. **Clients → Create client**, type **Web application**. Under **Authorized JavaScript
-   origins** add `http://localhost:5173` (and your deployed web origin, e.g.
-   `https://app.<domain>`). No redirect URIs are needed: the button uses a popup.
+   origins** add `http://localhost:5173` (and the deployed web origin, `https://insta.<domain>`).
+   No redirect URIs are needed: the button uses a popup.
 3. Copy the client ID (`…apps.googleusercontent.com`; it is public, no client secret is used) and
    set it in both places, in untracked files:
    - API: env var `AUTH_GOOGLE_CLIENT_ID` (property `app.auth.google.client-id`). For
@@ -119,6 +118,9 @@ one the button is inert and the API answers `POST /api/v1/auth/google` with 404.
      `AUTH_GOOGLE_CLIENT_ID=…` in `deploy/.env` and recreate the api container.
    - Web: `VITE_GOOGLE_CLIENT_ID=…` in `web/.env.local` (see [`web/.env.example`](web/.env.example)),
      then restart `npm run dev`. Production builds read it at build time.
+   - Deployed: `google_client_id` in the environment's `terraform.tfvars`; it reaches the API through
+     the VM metadata and the web build through the GitHub variable `GOOGLE_CLIENT_ID`
+     ([`docs/deployment.md`](docs/deployment.md#first-deployment)).
 
 See [`docs/architecture/auth.md`](docs/architecture/auth.md#sign-in-with-google) for how it works.
 
@@ -143,7 +145,8 @@ docker compose -f deploy/compose.dev.yaml --profile app up -d --build
 cd web && npx playwright install chromium && npm run e2e
 ```
 
-Every pull request runs the same checks in GitHub Actions; see [`docs/ci.md`](docs/ci.md).
+Every pull request runs the same checks in GitHub Actions; see [`docs/ci.md`](docs/ci.md). Commits
+on `main` that pass them are deployed to the demo environment: [`docs/deployment.md`](docs/deployment.md).
 
 ## Changing the API contract
 

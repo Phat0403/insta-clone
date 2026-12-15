@@ -1,0 +1,573 @@
+# Continuous deployment to the demo environment (docs/deployment.md). Runs when CI succeeds for a
+# push to main, or by hand (Actions -> Deploy -> Run workflow from main, optional commit SHA) to
+# redeploy or roll back to an earlier commit of main. Order: images and web build -> schema
+# compatibility check against the running release -> migrate + roll out api/worker on the VM ->
+# verify (else roll back) -> publish web -> verify (else roll back) -> summary.
+# Variables and the CLOUDFLARE_API_TOKEN secret live in the GitHub environment "demo"
+# (deploy/scripts/sync-github-config.sh). GCP access is keyless (Workload Identity Federation,
+# main only).
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA on main to deploy (empty = head of main)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+# One deployment at a time; a newer request replaces a pending one, a running one is never cancelled.
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+# Environment-level variables (vars.*) are read in the jobs that declare `environment: demo`.
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
+jobs:
+  prepare:
+    name: prepare
+    # Only green CI runs of pushes to main (never pull requests), or a manual run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: demo
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      short_sha: ${{ steps.commit.outputs.short_sha }}
+      current_sha: ${{ steps.current.outputs.sha }}
+      proceed: ${{ steps.current.outputs.proceed }}
+    env:
+      VM_NAME: ${{ vars.VM_NAME }}
+      VM_ZONE: ${{ vars.VM_ZONE }}
+    steps:
+      - name: Only main can deploy
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main (the deployer identity trusts only main); choose the commit with the 'ref' input."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Resolve the commit
+        id: commit
+        env:
+          REQUESTED: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED" ] && ! [[ $REQUESTED =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::ref must be a commit SHA (7-40 hex characters)"; exit 1
+          fi
+          sha=$(git rev-parse --verify --quiet "${REQUESTED:-origin/main}^{commit}") \
+            || { echo "::error::commit $REQUESTED not found"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main \
+            || { echo "::error::$sha is not on main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${sha::7}" >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          skip_install: true
+
+      # An automatic run never replaces a newer release (CI runs can finish out of order); a manual
+      # run may (that is how an earlier commit is redeployed).
+      - name: Read the running release
+        id: current
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          current=$(bash deploy/scripts/iap.sh ssh 'cat /opt/insta/release/current 2>/dev/null || true' | tr -d '[:space:]')
+          if [ -n "$current" ] && ! [[ $current =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::unexpected content of /opt/insta/release/current on the VM"; exit 1
+          fi
+          echo "sha=$current" >> "$GITHUB_OUTPUT"
+          echo "Running release: ${current:-none}"
+          if [ "$EVENT" = workflow_run ] && [ -n "$current" ] && [ "$current" != "$SHA" ] \
+            && git merge-base --is-ancestor "$SHA" "$current" 2>/dev/null; then
+            echo "::notice::$current, newer than $SHA, is already deployed; nothing to do."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  images:
+    name: images
+    needs: prepare
+    if: needs.prepare.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: demo
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          skip_install: true
+
+      # Tags are immutable: an image that exists for this commit (a redeploy) is reused as is.
+      - name: Find missing images
+        id: missing
+        run: |
+          set -euo pipefail
+          gcloud auth configure-docker "${REGISTRY_URL%%/*}" --quiet
+          for app in api worker; do
+            if docker manifest inspect "$REGISTRY_URL/$app:$SHA" >/dev/null 2>&1; then
+              echo "$app:$SHA exists, not rebuilding"
+              echo "$app=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$app=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.missing.outputs.api == 'true' || steps.missing.outputs.worker == 'true'
+
+      - name: Build and push api
+        if: steps.missing.outputs.api == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/api/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY_URL }}/api:${{ env.SHA }}
+          build-args: REVISION=${{ needs.prepare.outputs.short_sha }}
+          cache-from: type=gha,scope=api
+
+      - name: Build and push worker
+        if: steps.missing.outputs.worker == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/worker/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY_URL }}/worker:${{ env.SHA }}
+          build-args: REVISION=${{ needs.prepare.outputs.short_sha }}
+          cache-from: type=gha,scope=worker
+
+  web-build:
+    name: web-build
+    needs: prepare
+    if: needs.prepare.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+        env:
+          VITE_APP_VERSION: ${{ needs.prepare.outputs.short_sha }}
+          VITE_API_BASE_URL: https://${{ vars.API_HOSTNAME }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  compat-check:
+    name: compat-check
+    needs: [prepare, images, web-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: demo
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      CURRENT_SHA: ${{ needs.prepare.outputs.current_sha }}
+      REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+    steps:
+      - name: Skip without a different running release
+        if: env.CURRENT_SHA == '' || env.CURRENT_SHA == env.SHA
+        run: echo "::notice::No other release is running (first deployment or redeploy); compatibility check skipped."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.CURRENT_SHA != '' && env.CURRENT_SHA != env.SHA
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        if: env.CURRENT_SHA != '' && env.CURRENT_SHA != env.SHA
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: env.CURRENT_SHA != '' && env.CURRENT_SHA != env.SHA
+        with:
+          skip_install: true
+
+      - name: Running release starts on the new schema
+        if: env.CURRENT_SHA != '' && env.CURRENT_SHA != env.SHA
+        run: |
+          gcloud auth configure-docker "${REGISTRY_URL%%/*}" --quiet
+          bash deploy/scripts/compat-check.sh "$REGISTRY_URL/api:$SHA" "$REGISTRY_URL/api:$CURRENT_SHA"
+
+  deploy-backend:
+    name: deploy-backend
+    needs: [prepare, compat-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: demo
+    outputs:
+      result: ${{ steps.deploy.outputs.result }}
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      VM_NAME: ${{ vars.VM_NAME }}
+      VM_ZONE: ${{ vars.VM_ZONE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          skip_install: true
+
+      - name: Copy the release bundle to the VM
+        run: |
+          set -euo pipefail
+          bundle="insta-$SHA"
+          mkdir "$RUNNER_TEMP/$bundle"
+          cp deploy/compose.prod*.yaml deploy/Caddyfile "$RUNNER_TEMP/$bundle/"
+          cp -r deploy/scripts "$RUNNER_TEMP/$bundle/"
+          bash deploy/scripts/iap.sh ssh "rm -rf /tmp/$bundle"
+          bash deploy/scripts/iap.sh scp "$RUNNER_TEMP/$bundle" "/tmp/"
+          bash deploy/scripts/iap.sh ssh "sudo rm -rf /opt/insta/$SHA && sudo mv /tmp/$bundle /opt/insta/$SHA && sudo chown -R root:root /opt/insta/$SHA"
+
+      # deploy.sh exit codes: 10 migration failed (nothing rolled out), 20 rollout failed and the
+      # previous release was restored on the VM, 21 nothing could be restored.
+      - name: Migrate and roll out on the VM
+        id: deploy
+        run: |
+          set +e
+          bash deploy/scripts/iap.sh ssh "sudo bash /opt/insta/$SHA/scripts/deploy.sh $SHA"
+          status=$?
+          case $status in
+            0) result=deployed ;;
+            10) result=migration-failed ;;
+            20) result=rolled-back ;;
+            21) result=rollback-failed ;;
+            *) result=failed ;;
+          esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          [ "$status" -eq 0 ] || { echo "::error::deploy.sh exited with $status ($result)"; exit 1; }
+
+  verify-backend:
+    name: verify-backend
+    needs: [prepare, deploy-backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: demo
+    outputs:
+      result: ${{ steps.rollback.outputs.result || steps.verify.outputs.result }}
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+      PREVIOUS_SHA: ${{ needs.prepare.outputs.current_sha }}
+      API_URL: https://${{ vars.API_HOSTNAME }}
+      VM_NAME: ${{ vars.VM_NAME }}
+      VM_ZONE: ${{ vars.VM_ZONE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          sparse-checkout: deploy/scripts
+
+      - name: API reports UP with the new version
+        id: verify
+        run: |
+          deadline=$((SECONDS + 180))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            body=$(curl -sS --max-time 10 "$API_URL/api/v1/health" || true)
+            if [ "$(jq -r '.status + " " + .version' <<<"$body" 2>/dev/null)" = "UP $SHORT_SHA" ]; then
+              echo "result=verified" >> "$GITHUB_OUTPUT"
+              echo "API is UP with version $SHORT_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$API_URL/api/v1/health did not report UP $SHORT_SHA within 3 minutes; last response: $body"
+          exit 1
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        if: failure() && steps.verify.outcome == 'failure'
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: failure() && steps.verify.outcome == 'failure'
+        with:
+          skip_install: true
+
+      # Restores the previous api and worker (no migrations: expand/contract keeps them compatible).
+      - name: Roll back api and worker
+        id: rollback
+        if: failure() && steps.verify.outcome == 'failure'
+        run: |
+          if [ -z "$PREVIOUS_SHA" ] || [ "$PREVIOUS_SHA" = "$SHA" ]; then
+            echo "::error::No previous release to roll back to."
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          previous_short=${PREVIOUS_SHA::7}
+          if bash deploy/scripts/iap.sh ssh "sudo bash /opt/insta/$SHA/scripts/deploy.sh --rollback"; then
+            deadline=$((SECONDS + 180))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              body=$(curl -sS --max-time 10 "$API_URL/api/v1/health" || true)
+              if [ "$(jq -r '.status + " " + .version' <<<"$body" 2>/dev/null)" = "UP $previous_short" ]; then
+                echo "result=rolled-back" >> "$GITHUB_OUTPUT"
+                echo "::error::Release $SHORT_SHA failed verification; $previous_short restored."
+                exit 1
+              fi
+              sleep 5
+            done
+          fi
+          echo "result=rollback-failed" >> "$GITHUB_OUTPUT"
+          echo "::error::Rollback to $previous_short did not come back UP: manual action needed (docs/deployment.md)."
+          exit 1
+
+  publish-web:
+    name: publish-web
+    needs: [prepare, verify-backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: demo
+    outputs:
+      previous_deployment_id: ${{ steps.previous.outputs.id }}
+      previous_web_version: ${{ steps.previous.outputs.version }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: dist
+
+      # The production deployment serving now: the rollback target if the new one fails verification.
+      - name: Record the current web deployment
+        id: previous
+        run: |
+          set -euo pipefail
+          project=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT")
+          id=$(jq -r '.result.canonical_deployment.id // empty' <<<"$project")
+          commit=$(jq -r '.result.canonical_deployment.deployment_trigger.metadata.commit_hash // empty' <<<"$project")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "version=${commit::7}" >> "$GITHUB_OUTPUT"
+          echo "Current production deployment: ${id:-none} (${commit:-unknown commit})"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Publish to Cloudflare Pages
+        run: >-
+          npx --yes wrangler@4.173.1 pages deploy dist
+          --project-name "$PAGES_PROJECT" --branch main
+          --commit-hash "${{ needs.prepare.outputs.sha }}"
+          --commit-message "Deploy ${{ needs.prepare.outputs.short_sha }}"
+          --commit-dirty=true
+
+  verify-web:
+    name: verify-web
+    needs: [prepare, publish-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: demo
+    outputs:
+      result: ${{ steps.rollback.outputs.result || steps.smoke.outputs.result }}
+    env:
+      SMOKE_BASE_URL: https://${{ vars.WEB_HOSTNAME }}
+      SMOKE_API_VERSION: ${{ needs.prepare.outputs.short_sha }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Smoke test (status page, web and API versions)
+        id: smoke
+        run: |
+          npx playwright test
+          echo "result=verified" >> "$GITHUB_OUTPUT"
+        env:
+          SMOKE_WEB_VERSION: ${{ needs.prepare.outputs.short_sha }}
+
+      # The API stays on the new version: it is backward compatible with the previous web build.
+      - name: Roll back the web app
+        id: rollback
+        if: failure() && steps.smoke.outcome == 'failure'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
+          PREVIOUS_ID: ${{ needs.publish-web.outputs.previous_deployment_id }}
+          SMOKE_WEB_VERSION: ${{ needs.publish-web.outputs.previous_web_version }}
+        run: |
+          if [ -z "$PREVIOUS_ID" ]; then
+            echo "::error::No previous web deployment to roll back to."
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          if curl -fsS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT/deployments/$PREVIOUS_ID/rollback" >/dev/null \
+            && npx playwright test; then
+            echo "result=rolled-back" >> "$GITHUB_OUTPUT"
+            echo "::error::The new web build failed the smoke test; web version ${SMOKE_WEB_VERSION:-(previous)} restored."
+          else
+            echo "result=rollback-failed" >> "$GITHUB_OUTPUT"
+            echo "::error::Web rollback failed: manual action needed (docs/deployment.md)."
+          fi
+          exit 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: smoke-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
+
+  summary:
+    name: summary
+    needs: [prepare, images, web-build, compat-check, deploy-backend, verify-backend, publish-web, verify-web]
+    if: always() && needs.prepare.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Deployment summary
+        env:
+          SHA: ${{ needs.prepare.outputs.sha }}
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          CURRENT_SHA: ${{ needs.prepare.outputs.current_sha }}
+          PROCEED: ${{ needs.prepare.outputs.proceed }}
+          PREPARE: ${{ needs.prepare.result }}
+          IMAGES: ${{ needs.images.result }}
+          WEB_BUILD: ${{ needs.web-build.result }}
+          COMPAT: ${{ needs.compat-check.result }}
+          DEPLOY: ${{ needs.deploy-backend.result }}
+          DEPLOY_RESULT: ${{ needs.deploy-backend.outputs.result }}
+          VERIFY_BACKEND: ${{ needs.verify-backend.outputs.result }}
+          PUBLISH: ${{ needs.publish-web.result }}
+          PREVIOUS_WEB: ${{ needs.publish-web.outputs.previous_web_version }}
+          VERIFY_WEB: ${{ needs.verify-web.result }}
+          VERIFY_WEB_RESULT: ${{ needs.verify-web.outputs.result }}
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          previous=${CURRENT_SHA::7}
+          if [ "$PREPARE" != success ]; then
+            outcome="failed before deployment (could not resolve the commit or reach the VM)"
+          elif [ "$PROCEED" != true ]; then
+            outcome="skipped: a newer release is already running"
+          elif [ "$IMAGES" != success ] || [ "$WEB_BUILD" != success ]; then
+            outcome="failed before migration (build)"
+          elif [ "$COMPAT" != success ]; then
+            outcome="failed before migration (the running release is incompatible with the new schema)"
+          elif [ "$DEPLOY" != success ]; then
+            case $DEPLOY_RESULT in
+              migration-failed) outcome="failed before rollout (migration failed; $previous still serving)" ;;
+              rolled-back) outcome="rolled back (api/worker did not become healthy; $previous restored)" ;;
+              rollback-failed) outcome="rollback failed: manual action needed" ;;
+              *) outcome="failed before migration (could not copy or start the release)" ;;
+            esac
+          elif [ "$VERIFY_BACKEND" != verified ]; then
+            case $VERIFY_BACKEND in
+              rolled-back) outcome="rolled back (API verification failed; $previous restored)" ;;
+              rollback-failed) outcome="rollback failed: manual action needed" ;;
+              *) outcome="failed (API verification failed, nothing to roll back to)" ;;
+            esac
+          elif [ "$PUBLISH" != success ]; then
+            outcome="failed (web publish; API is on $SHORT_SHA, web unchanged)"
+          elif [ "$VERIFY_WEB_RESULT" != verified ]; then
+            case $VERIFY_WEB_RESULT in
+              rolled-back) outcome="rolled back (web smoke test failed; web ${PREVIOUS_WEB:-previous} restored, API on $SHORT_SHA)" ;;
+              rollback-failed) outcome="rollback failed: manual action needed" ;;
+              *) outcome="failed (web smoke test failed, nothing to roll back to)" ;;
+            esac
+          else
+            outcome="succeeded"
+          fi
+          {
+            echo "### Deployment to demo: $outcome"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Attempted version | \`${SHORT_SHA:-?}\` (\`${SHA:-?}\`) |"
+            echo "| Previous version | \`${previous:-none}\` |"
+            echo "| Outcome | $outcome |"
+            echo "| Trigger | $TRIGGER |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$outcome"

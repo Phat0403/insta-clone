@@ -6,6 +6,7 @@ locals {
     "db-password"          = { runtime_env = true }
     "r2-access-key-id"     = { runtime_env = true }
     "r2-secret-access-key" = { runtime_env = true }
+    "auth-jwt-secret"      = { runtime_env = true }
     "origin-tls-cert"      = { runtime_env = false }
     "origin-tls-key"       = { runtime_env = false }
   }
@@ -34,6 +35,17 @@ resource "google_secret_manager_secret_iam_member" "vm_accessor" {
 resource "random_password" "db" {
   length  = 32
   special = false
+}
+
+# HS256 signing key of the API's access tokens (AUTH_JWT_SECRET): 48 random bytes, base64.
+# Replacing it signs every user out (their access tokens stop verifying; refresh tokens still work).
+resource "random_bytes" "auth_jwt_secret" {
+  length = 48
+}
+
+resource "google_secret_manager_secret_version" "auth_jwt_secret" {
+  secret      = google_secret_manager_secret.this["auth-jwt-secret"].id
+  secret_data = random_bytes.auth_jwt_secret.base64
 }
 
 resource "google_secret_manager_secret_version" "db_password" {

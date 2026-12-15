@@ -1,0 +1,30 @@
+# Edge proxy on the environment VM. Only Cloudflare reaches ports 80/443 (GCP firewall), over TLS
+# with the Cloudflare Origin CA certificate ("Full (strict)"). Only the public API is routed:
+# everything else, including /actuator, is 404.
+{
+	admin off
+	# The certificate is the Origin CA one from Secret Manager; never ask an ACME CA.
+	auto_https disable_certs
+}
+
+{$API_HOSTNAME} {
+	tls /certs/origin.pem /certs/origin.key
+
+	log {
+		output stdout
+		format json
+	}
+
+	@api path /api/* /v3/api-docs /v3/api-docs/*
+	handle @api {
+		reverse_proxy api:8080 {
+			# The client address as Cloudflare saw it; trustworthy because only Cloudflare can connect.
+			# Spring trusts X-Forwarded-For from this private-network proxy (server.forward-headers-strategy).
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}
