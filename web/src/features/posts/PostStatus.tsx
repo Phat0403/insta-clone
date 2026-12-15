@@ -20,7 +20,7 @@ export function PostStatusPanel({
   return (
     <div
       className={cn(
-        "flex aspect-[4/5] flex-col items-center justify-center gap-3 bg-muted p-6 text-center",
+        "flex aspect-[4/5] flex-col items-center justify-center gap-3 bg-secondary p-6 text-center",
         className,
       )}
     >
@@ -28,9 +28,11 @@ export function PostStatusPanel({
         <FailedPost post={post} onDeleted={onDeleted} />
       ) : (
         <div role="status" className="flex flex-col items-center gap-3 text-muted-foreground">
-          <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
-          <p className="text-sm font-semibold text-foreground">Processing</p>
-          <p className="text-xs">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-foreground text-foreground">
+            <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
+          </span>
+          <p className="text-base font-semibold text-foreground">Processing</p>
+          <p className="max-w-60 text-sm">
             {isAwaitingProcessing(post)
               ? "Your photos will appear here in a few seconds."
               : "Still processing. Check back in a little while."}
@@ -45,13 +47,15 @@ function FailedPost({ post, onDeleted }: { post: Post; onDeleted?: () => void })
   const deletePost = useDeletePost(post.id);
   return (
     <div role="alert" className="flex flex-col items-center gap-3">
-      <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
-      <p className="text-sm font-semibold">This post couldn&apos;t be published</p>
-      <p className="text-xs text-muted-foreground">{post.failureReason}</p>
+      <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-destructive text-destructive">
+        <AlertCircle className="h-8 w-8" aria-hidden="true" />
+      </span>
+      <p className="text-base font-semibold">This post couldn&apos;t be published</p>
+      <p className="max-w-60 text-sm text-muted-foreground">{post.failureReason}</p>
       <Button
         variant="destructive"
         size="sm"
-        className="gap-2"
+        className="mt-1 gap-2"
         disabled={deletePost.isPending}
         onClick={() => deletePost.mutate(undefined, { onSuccess: onDeleted })}
       >

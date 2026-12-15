@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearSession } from "@/auth/session";
@@ -84,7 +84,8 @@ describe("avatar on the edit profile page", () => {
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove photo" }));
 
-    expect(await screen.findByText("A")).toBeInTheDocument();
+    // Scoped to the page content: the navigation also shows the signed-in user's initial.
+    expect(await within(screen.getByRole("main")).findByText("A")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
   });

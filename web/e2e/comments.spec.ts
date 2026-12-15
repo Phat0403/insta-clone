@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, publishPost, signupViaApi } from "./support";
+import { login, logout, publishPost, signupViaApi } from "./support";
 
 test("comment on a post, then the post's author removes it", async ({ page, request }) => {
   const suffix = Date.now().toString(36);
@@ -19,7 +19,7 @@ test("comment on a post, then the post's author removes it", async ({ page, requ
   await page.reload();
   await expect(comments).toContainText("<b>Great</b> photo!");
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logout(page);
   await login(page, ana);
   await page.goto(`/p/${postId}`);
   await expect(page.getByTestId("comment-count")).toHaveText("1 comment");

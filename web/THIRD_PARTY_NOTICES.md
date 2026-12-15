@@ -61,3 +61,9 @@ SOFTWARE.
 ```
 
 Instagram's name, logo and wordmark are trademarks of Meta and are not used or included.
+
+## Grand Hotel font
+
+The wordmark uses the Grand Hotel font by Astigmatic (https://fonts.google.com/specimen/Grand+Hotel),
+bundled through `@fontsource/grand-hotel`, used under the SIL Open Font License 1.1
+(https://openfontlicense.org). The font files are not modified.

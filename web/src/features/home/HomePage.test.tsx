@@ -1,9 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock } from "vitest";
 import { clearSession } from "@/auth/session";
 import { timeAgo } from "@/lib/timeAgo";
-import { fakeApi, json, postMedia, session } from "@/test/fakeApi";
+import { fakeApi, json, postMedia, profile, session } from "@/test/fakeApi";
 import { renderApp } from "@/test/renderApp";
 import { TestIntersectionObserver } from "@/test/testIntersectionObserver";
 
@@ -28,6 +28,16 @@ function post(id: string, overrides: Record<string, unknown> = {}) {
 function cards() {
   return within(screen.getByRole("region", { name: "Feed" })).getAllByRole("article");
 }
+
+const author = (id: string, username: string) => ({
+  id,
+  username,
+  displayName: null,
+  avatarUrl: null,
+});
+
+const likeRequests = (fetchMock: Mock<typeof fetch>) =>
+  fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/like"));
 
 describe("home feed", () => {
   beforeEach(() => TestIntersectionObserver.install());
@@ -133,6 +143,89 @@ describe("home feed", () => {
       expect(screen.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "true"),
     );
     expect(screen.getByTestId("like-count")).toHaveTextContent("3 likes");
+  });
+
+  it("lists the viewer first in the stories tray, then each feed author once", async () => {
+    fakeApi({
+      "POST /api/v1/auth/refresh": signedIn,
+      "GET /api/v1/users/ana": () => json(200, profile("ana")),
+      "GET /api/v1/feed": () =>
+        json(200, {
+          items: [
+            post("5", { author: author("2", "bob") }),
+            post("4", { author: author("1", "ana") }),
+            post("3", { author: author("2", "bob") }),
+            post("2", { author: author("3", "cat") }),
+            post("1", { author: author("2", "bob") }),
+          ],
+          nextCursor: null,
+        }),
+    });
+    renderApp("/");
+    await screen.findByText("caption 5");
+
+    const tray = screen.getByRole("list", { name: "Stories" });
+    expect(
+      within(tray)
+        .getAllByRole("button")
+        .map((entry) => entry.getAttribute("aria-label")),
+    ).toEqual(["Your story", "Story by bob", "Story by cat"]);
+  });
+
+  it("likes a post once when its photo is double-clicked, with a heart over it", async () => {
+    const fetchMock = fakeApi({
+      "POST /api/v1/auth/refresh": signedIn,
+      "GET /api/v1/feed": () => json(200, { items: [post("7")], nextCursor: null }),
+      "PUT /api/v1/posts/7/like": () => json(200, { liked: true, likeCount: 3 }),
+    });
+    renderApp("/");
+
+    await userEvent.dblClick(await screen.findByRole("img", { name: "Photo 1 of 1 by bob" }));
+
+    expect(screen.getByTestId("like-heart")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(screen.getByTestId("like-count")).toHaveTextContent("3 likes");
+    expect(likeRequests(fetchMock).map(([, init]) => init?.method)).toEqual(["PUT"]);
+  });
+
+  it("never unlikes on a double-click", async () => {
+    const fetchMock = fakeApi({
+      "POST /api/v1/auth/refresh": signedIn,
+      "GET /api/v1/feed": () =>
+        json(200, { items: [post("7", { likedByMe: true })], nextCursor: null }),
+    });
+    renderApp("/");
+
+    await userEvent.dblClick(await screen.findByRole("img", { name: "Photo 1 of 1 by bob" }));
+
+    expect(screen.getByTestId("like-heart")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("like-count")).toHaveTextContent("2 likes");
+    expect(likeRequests(fetchMock)).toHaveLength(0);
+  });
+
+  it("does not like when the carousel arrows or dots are double-clicked", async () => {
+    const fetchMock = fakeApi({
+      "POST /api/v1/auth/refresh": signedIn,
+      "GET /api/v1/feed": () =>
+        json(200, {
+          items: [post("7", { media: ["a", "b", "c", "d"].map((id) => postMedia(id)) })],
+          nextCursor: null,
+        }),
+    });
+    renderApp("/");
+
+    // Two clicks move to photo 3 of 4, so the dblclick lands on a Next arrow still on the page.
+    await userEvent.dblClick(await screen.findByRole("button", { name: "Next photo" }));
+    expect(screen.getByRole("img", { name: "Photo 3 of 4 by bob" })).toBeInTheDocument();
+    await userEvent.dblClick(screen.getByRole("button", { name: "Previous photo" }));
+    await userEvent.dblClick(screen.getByRole("button", { name: "Show photo 4" }));
+
+    expect(screen.queryByTestId("like-heart")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "false");
+    expect(likeRequests(fetchMock)).toHaveLength(0);
   });
 });
 

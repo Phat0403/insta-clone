@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { logout } from "./support";
 
 const PASSWORD = "correct horse battery";
 
@@ -20,7 +21,7 @@ test("sign up, stay signed in across a reload, log out, log back in", async ({ p
   await page.reload();
   await expect(page.getByRole("heading", { name: `Welcome, ${username}` })).toBeVisible();
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logout(page);
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
@@ -44,7 +45,7 @@ test("a taken username is shown next to the field", async ({ page }) => {
     await page.getByRole("button", { name: "Sign up" }).click();
     if (email.endsWith(".2@example.com")) break;
     await expect(page.getByRole("heading", { name: `Welcome, ${username}` })).toBeVisible();
-    await page.getByRole("button", { name: "Log out" }).click();
+    await logout(page);
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
   }
 

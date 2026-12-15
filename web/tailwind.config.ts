@@ -66,11 +66,21 @@ export default {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        // Double-tap like: the heart pops in, holds, then fades.
+        "heart-pop": {
+          "0%": { opacity: "0", transform: "scale(0.2)" },
+          "15%": { opacity: "1", transform: "scale(1.2)" },
+          "30%": { transform: "scale(0.95)" },
+          "45%, 75%": { opacity: "1", transform: "scale(1)" },
+          "100%": { opacity: "0", transform: "scale(1)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 0.3s ease-out",
+        "heart-pop": "heart-pop 0.9s ease-out forwards",
       },
       fontFamily: {
+        wordmark: ['"Grand Hotel"', "cursive"],
         sans: [
           "-apple-system",
           "BlinkMacSystemFont",

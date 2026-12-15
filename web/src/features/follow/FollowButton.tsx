@@ -1,21 +1,32 @@
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useProfileFollow, useRowFollow } from "./followApi";
 
 const FOLLOW_FAILED = "Couldn't update. Try again.";
 
+/** Instagram's toggle: blue "Follow", grey "Following" (with a chevron on a profile header). */
 function ToggleButton({
   following,
   onClick,
-  size,
+  chevron = false,
+  className,
 }: {
   following: boolean;
   onClick: () => void;
-  size?: "sm";
+  chevron?: boolean;
+  className?: string;
 }) {
   return (
-    <Button variant={following ? "secondary" : "default"} size={size ?? "sm"} onClick={onClick}>
+    <Button
+      variant={following ? "secondary" : "default"}
+      size="sm"
+      onClick={onClick}
+      className={cn("gap-1", className)}
+    >
       {following ? "Following" : "Follow"}
+      {following && chevron && <ChevronDown />}
     </Button>
   );
 }
@@ -24,14 +35,21 @@ function ToggleButton({
 export function ProfileFollowButton({
   username,
   following,
+  className,
 }: {
   username: string;
   following: boolean;
+  className?: string;
 }) {
   const follow = useProfileFollow(username);
   return (
-    <div className="flex items-center gap-3">
-      <ToggleButton following={following} onClick={() => follow.mutate(!following)} />
+    <div className={cn("flex items-center gap-3", className)}>
+      <ToggleButton
+        following={following}
+        onClick={() => follow.mutate(!following)}
+        chevron
+        className="flex-1 md:flex-none"
+      />
       {follow.isError && (
         <span role="alert" className="text-xs text-destructive">
           {FOLLOW_FAILED}
@@ -62,7 +80,7 @@ export function RowFollowButton({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2">
       {follow.isError && (
         <span role="alert" className="text-xs text-destructive">
           {FOLLOW_FAILED}

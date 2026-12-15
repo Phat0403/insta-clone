@@ -2,6 +2,7 @@ import { useId, useState, type ChangeEvent } from "react";
 import { ApiError } from "@/api/client";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ALLOWED_IMAGE_TYPES, UploadError, uploadImage } from "@/media/uploadImage";
 import { useRemoveAvatar, useSetAvatar, type Profile } from "./profileApi";
 
@@ -46,14 +47,17 @@ export function AvatarEditor({ profile }: { profile: Profile }) {
   }
 
   return (
-    <div className="mb-6 flex items-center gap-4 rounded-lg bg-muted p-4">
+    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[20px] bg-secondary p-4">
       <UserAvatar
         username={profile.username}
         url={profile.avatarUrl}
         className="h-14 w-14 text-xl"
       />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{profile.username}</p>
+        <p className="truncate text-base font-bold">{profile.username}</p>
+        {profile.displayName && (
+          <p className="truncate text-sm text-muted-foreground">{profile.displayName}</p>
+        )}
         {progress !== null && (
           <p className="text-xs text-muted-foreground" role="status">
             Uploading {Math.round(progress * 100)}%
@@ -65,8 +69,13 @@ export function AvatarEditor({ profile }: { profile: Profile }) {
           </p>
         )}
       </div>
-      <div className="flex gap-2">
-        <Button asChild size="sm" disabled={busy}>
+      <div className="flex w-full gap-2 sm:w-auto">
+        <Button
+          asChild
+          size="sm"
+          disabled={busy}
+          className={cn("flex-1 sm:flex-none", busy && "pointer-events-none opacity-50")}
+        >
           <label htmlFor={inputId} className="cursor-pointer">
             Change photo
           </label>
@@ -81,7 +90,14 @@ export function AvatarEditor({ profile }: { profile: Profile }) {
           disabled={busy}
         />
         {profile.avatarUrl && (
-          <Button type="button" size="sm" variant="outline" onClick={onRemove} disabled={busy}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="flex-1 text-destructive hover:bg-background/60 hover:text-destructive sm:flex-none"
+            onClick={onRemove}
+            disabled={busy}
+          >
             Remove photo
           </Button>
         )}

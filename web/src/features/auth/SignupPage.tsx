@@ -3,11 +3,10 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { safeNext } from "@/auth/safeNext";
 import { useAuth } from "@/auth/useAuth";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { AuthCard, FieldMessage } from "./AuthCard";
+import { InertButton } from "@/components/InertButton";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { AuthCard, FacebookIcon, FloatingField, OrDivider } from "./AuthCard";
 
 type Field = "email" | "username" | "password";
 
@@ -59,46 +58,60 @@ export function SignupPage() {
 
   return (
     <AuthCard
-      subtitle="Sign up to see photos from your friends."
       footer={
         <>
           Have an account?{" "}
           <Link
             to={`/login${params.size ? `?${params}` : ""}`}
-            className="font-semibold text-primary"
+            className="font-semibold text-primary hover:text-primary/80"
           >
             Log in
           </Link>
         </>
       }
     >
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+      <p className="text-center text-base font-semibold leading-5 text-muted-foreground">
+        Sign up to see photos and videos from your friends.
+      </p>
+      <InertButton className={cn(buttonVariants({ size: "sm" }), "mt-4 w-full")}>
+        <FacebookIcon inverted />
+        Log in with Facebook
+      </InertButton>
+      <OrDivider />
+      <form onSubmit={onSubmit} className="flex w-full flex-col gap-1.5" noValidate>
         {FIELDS.map(({ name, label, type, autoComplete }) => (
-          <div key={name} className="space-y-2">
-            <Label htmlFor={name}>{label}</Label>
-            <Input
-              id={name}
-              type={type}
-              autoComplete={autoComplete}
-              value={values[name]}
-              onChange={(e) => setValues((current) => ({ ...current, [name]: e.target.value }))}
-              aria-invalid={fieldErrors[name] ? true : undefined}
-              aria-describedby={fieldErrors[name] ? `${name}-error` : undefined}
-              disabled={submitting}
-              required
-            />
-            <FieldMessage id={`${name}-error`} message={fieldErrors[name]} />
-          </div>
+          <FloatingField
+            key={name}
+            id={name}
+            label={label}
+            type={type}
+            autoComplete={autoComplete}
+            value={values[name]}
+            onChange={(e) => setValues((current) => ({ ...current, [name]: e.target.value }))}
+            error={fieldErrors[name]}
+            disabled={submitting}
+            required
+          />
         ))}
-        <Button type="submit" className="w-full" disabled={submitting}>
+        <p className="my-2 text-center text-xs leading-4 text-muted-foreground">
+          People who use our service may have uploaded your contact information to Instaclone.{" "}
+          <InertButton className="text-foreground">Learn More</InertButton>
+        </p>
+        <p className="mb-2 text-center text-xs leading-4 text-muted-foreground">
+          By signing up, you agree to our{" "}
+          <InertButton className="text-foreground">Terms</InertButton>,{" "}
+          <InertButton className="text-foreground">Privacy Policy</InertButton> and{" "}
+          <InertButton className="text-foreground">Cookies Policy</InertButton>.
+        </p>
+        <Button type="submit" size="sm" className="w-full" disabled={submitting}>
           {submitting ? "Signing up…" : "Sign up"}
         </Button>
       </form>
+      {error && (
+        <p role="alert" className="mt-4 text-center text-sm text-destructive">
+          {error}
+        </p>
+      )}
     </AuthCard>
   );
 }

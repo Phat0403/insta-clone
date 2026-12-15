@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { clearSession } from "@/auth/session";
@@ -110,7 +110,9 @@ describe("routing and auth pages", () => {
     });
     renderApp("/");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await userEvent.click(within(nav).getByRole("button", { name: "More" }));
+    await userEvent.click(within(nav).getByRole("menuitem", { name: "Log out" }));
 
     expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
   });

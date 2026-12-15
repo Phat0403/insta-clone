@@ -15,8 +15,14 @@ function tileLabel(item: PostGridPage["items"][number]): string {
   return item.mediaCount > 1 ? `Post with ${item.mediaCount} photos` : "Post";
 }
 
-/** Three square thumbnails per row, newest first, loading more on scroll. */
-export function ProfilePostsGrid({ username }: { username: string }) {
+/** Instagram's tight grid of square thumbnails, newest first, loading more on scroll. */
+export function ProfilePostsGrid({
+  username,
+  isOwnProfile = false,
+}: {
+  username: string;
+  isOwnProfile?: boolean;
+}) {
   const posts = useProfilePosts(username);
   const sentinel = useLoadMoreOnScroll<HTMLDivElement>(posts);
 
@@ -32,21 +38,34 @@ export function ProfilePostsGrid({ username }: { username: string }) {
   const items = posts.data.pages.flatMap((page) => page.items);
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center py-12 text-muted-foreground">
-        <Camera className="mb-3 h-10 w-10" />
-        <p className="text-sm">No posts yet</p>
+      <div className="flex flex-col items-center px-4 py-16 text-center">
+        <span className="mb-4 flex h-[62px] w-[62px] items-center justify-center rounded-full border-2 border-foreground">
+          <Camera className="h-8 w-8" strokeWidth={1.5} />
+        </span>
+        <h3 className="text-3xl font-extrabold">No posts yet</h3>
+        {isOwnProfile && (
+          <>
+            <p className="mt-4 text-sm">When you share photos, they will appear on your profile.</p>
+            <Link
+              to="/create"
+              className="mt-4 text-sm font-semibold text-primary hover:text-foreground"
+            >
+              Share your first photo
+            </Link>
+          </>
+        )}
       </div>
     );
   }
   return (
     <>
-      <ul className="grid grid-cols-3 gap-1 md:gap-4" aria-label="Posts">
+      <ul className="grid grid-cols-3 gap-[2px] md:gap-1" aria-label="Posts">
         {items.map((item) => (
           <li key={item.id}>
             <Link
               to={`/p/${item.id}`}
               aria-label={tileLabel(item)}
-              className="group relative block aspect-square overflow-hidden bg-muted"
+              className="group relative block aspect-square overflow-hidden bg-secondary"
             >
               {item.status === "PUBLISHED" && item.blurhash && (
                 <BlurhashCanvas hash={item.blurhash} className="absolute inset-0 h-full w-full" />
@@ -57,9 +76,10 @@ export function ProfilePostsGrid({ username }: { username: string }) {
                   alt=""
                   loading="lazy"
                   decoding="async"
-                  className="relative h-full w-full object-cover transition-transform group-hover:scale-105"
+                  className="relative h-full w-full object-cover"
                 />
               )}
+              <span className="absolute inset-0 bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
               {item.status === "PROCESSING" && (
                 <span className="flex h-full items-center justify-center text-muted-foreground">
                   <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
@@ -71,7 +91,10 @@ export function ProfilePostsGrid({ username }: { username: string }) {
                 </span>
               )}
               {item.mediaCount > 1 && (
-                <Copy className="absolute right-2 top-2 h-5 w-5 text-white drop-shadow" />
+                <Copy
+                  className="absolute right-2 top-2 h-5 w-5 -scale-x-100 text-white drop-shadow-[0_0_3px_rgba(0,0,0,0.8)]"
+                  strokeWidth={2.5}
+                />
               )}
             </Link>
           </li>
