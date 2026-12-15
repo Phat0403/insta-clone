@@ -1978,11 +1978,15 @@
           "displayName" : {
             "type" : [ "string", "null" ]
           },
+          "avatarUrl" : {
+            "type" : [ "string", "null" ],
+            "description" : "Public URL of the avatar; null when the user has none"
+          },
           "followedByMe" : {
             "type" : "boolean"
           }
         },
-        "required" : [ "displayName", "followedByMe", "id", "username" ]
+        "required" : [ "avatarUrl", "displayName", "followedByMe", "id", "username" ]
       },
       "UserPage" : {
         "type" : "object",

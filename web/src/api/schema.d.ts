@@ -592,6 +592,8 @@ export interface components {
             id: string;
             username: string;
             displayName: string | null;
+            /** @description Public URL of the avatar; null when the user has none */
+            avatarUrl: string | null;
             followedByMe: boolean;
         };
         UserPage: {
