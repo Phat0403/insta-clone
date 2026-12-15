@@ -99,7 +99,10 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          current=$(bash deploy/scripts/iap.sh ssh 'cat /opt/insta/release/current 2>/dev/null || true' | tr -d '[:space:]')
+          # The marker separates the value from anything the login prints (e.g. OS Login's first-login
+          # home directory message).
+          current=$(bash deploy/scripts/iap.sh ssh 'echo "release=$(cat /opt/insta/release/current 2>/dev/null)"' \
+            | sed -n 's/^release=//p' | tr -d '[:space:]')
           if [ -n "$current" ] && ! [[ $current =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::unexpected content of /opt/insta/release/current on the VM"; exit 1
           fi
