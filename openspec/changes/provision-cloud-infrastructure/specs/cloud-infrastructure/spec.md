@@ -22,7 +22,7 @@ The custom domain SHALL be an input of the infrastructure code, and the web, API
 
 #### Scenario: Hostnames derived from domain
 - **WHEN** the demo environment is applied with domain `example.dev`
-- **THEN** the web app is served at `app.example.dev`, the API at `api.example.dev` and images at `img.example.dev`
+- **THEN** the web app is served at `insta.example.dev`, the API at `insta-api.example.dev` and images at `insta-img.example.dev`
 
 #### Scenario: Zone missing
 - **WHEN** the demo environment is planned with a domain whose zone is not in the Cloudflare account
@@ -98,7 +98,7 @@ Runtime secrets (database password, object storage credentials, TLS private key)
 The media bucket SHALL serve stored objects publicly over HTTPS on the image hostname through the CDN, SHALL NOT expose a listing of its contents, and SHALL accept browser uploads only from the web app origin.
 
 #### Scenario: Object served via CDN
-- **WHEN** an object with key `k` exists in the media bucket and a client requests `https://img.<domain>/k`
+- **WHEN** an object with key `k` exists in the media bucket and a client requests `https://insta-img.<domain>/k`
 - **THEN** the object is returned through Cloudflare
 
 #### Scenario: Listing not exposed
@@ -137,6 +137,17 @@ Billing budgets SHALL notify the owner by email when gross monthly spend reaches
 #### Scenario: Credits exhausted or expired
 - **WHEN** spend not covered by credits exceeds the configured threshold
 - **THEN** the owner receives an email alert stating that real money is being charged
+
+### Requirement: Hard spending cap
+When spend not covered by credits exceeds the configured threshold, billing SHALL be removed from the project automatically, without owner action, so that no further billable usage accrues beyond the delay of billing data. Notifications for other budgets SHALL NOT trigger it.
+
+#### Scenario: Real money charged
+- **WHEN** a net-spend budget notification reports cost above the threshold
+- **THEN** the project's billing is disabled and its billable resources stop
+
+#### Scenario: Below the cap or another budget
+- **WHEN** a notification reports cost below the threshold, or comes from a different budget
+- **THEN** billing stays enabled
 
 ### Requirement: Cost transparency
 The repository SHALL document the estimated monthly cost of each cost mode, the credit expiry date 2027-01-02, and the action the owner must choose before that date: keep standard mode, switch to economy mode, or tear down.

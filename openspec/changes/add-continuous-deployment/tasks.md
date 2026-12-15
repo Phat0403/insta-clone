@@ -28,7 +28,7 @@
 
 ## 5. Integration check
 
-- [ ] 5.1 Merge a commit with an additive migration and a visible web change: CI passes, deployment runs automatically, `https://api.<domain>/api/v1/health` reports the new short SHA, `https://app.<domain>` shows the new web version with API operational, `https://api.<domain>/actuator/health` returns 404, and a `workflow_dispatch` of the previous SHA restores it; repeat one deployment with the environment in economy mode.
+- [ ] 5.1 Merge a commit with an additive migration and a visible web change: CI passes, deployment runs automatically, `https://insta-api.<domain>/api/v1/health` reports the new short SHA, `https://insta.<domain>` shows the new web version with API operational, `https://insta-api.<domain>/actuator/health` returns 404, and a `workflow_dispatch` of the previous SHA restores it; repeat one deployment with the environment in economy mode.
 
 ## Workflow follow-up
 
