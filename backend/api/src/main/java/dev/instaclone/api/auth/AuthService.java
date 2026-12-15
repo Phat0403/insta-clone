@@ -13,7 +13,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Sign-up, login, refresh and logout. Each successful call returns a new {@link Session}. */
+/** Sign-up, login, Google sign-in, refresh and logout. Each successful call returns a new {@link Session}. */
 @Service
 public class AuthService {
 
@@ -22,6 +22,8 @@ public class AuthService {
     static final String LOGIN_ID_FAIL = "login-id-fail";
 
     private final UserRepository users;
+    private final GoogleIdTokenVerifier googleTokens;
+    private final GoogleAccounts googleAccounts;
     private final RefreshTokenService refreshTokens;
     private final AccessTokenService accessTokens;
     private final PasswordEncoder passwordEncoder;
@@ -31,9 +33,12 @@ public class AuthService {
     /** Compared against when the identifier matches no account, so both failures cost the same time. */
     private final String dummyHash;
 
-    public AuthService(UserRepository users, RefreshTokenService refreshTokens, AccessTokenService accessTokens,
-            PasswordEncoder passwordEncoder, RateLimiter rateLimiter, IdGenerator ids, Clock clock) {
+    public AuthService(UserRepository users, GoogleIdTokenVerifier googleTokens, GoogleAccounts googleAccounts,
+            RefreshTokenService refreshTokens, AccessTokenService accessTokens, PasswordEncoder passwordEncoder,
+            RateLimiter rateLimiter, IdGenerator ids, Clock clock) {
         this.users = users;
+        this.googleTokens = googleTokens;
+        this.googleAccounts = googleAccounts;
         this.refreshTokens = refreshTokens;
         this.accessTokens = accessTokens;
         this.passwordEncoder = passwordEncoder;
@@ -79,8 +84,11 @@ public class AuthService {
 
         Optional<User> user = identifier.contains("@") ? users.findByEmail(identifier) : users.findByUsername(identifier);
         String presented = password == null ? "" : password;
-        boolean matches = passwordEncoder.matches(presented, user.map(User::getPasswordHash).orElse(dummyHash));
-        if (user.isEmpty() || !matches) {
+        // Unknown accounts and accounts without a password (Google sign-in) still pay one Argon2
+        // verification, against the dummy hash; its result never counts for them.
+        String hash = user.map(User::getPasswordHash).orElse(null);
+        boolean matches = passwordEncoder.matches(presented, hash == null ? dummyHash : hash) && hash != null;
+        if (!matches) {
             rateLimiter.record(LOGIN_ID_FAIL, identifier);
             throw ApiProblem.invalidCredentials();
         }
@@ -90,6 +98,15 @@ public class AuthService {
             users.save(account);
         }
         return startSession(account);
+    }
+
+    /**
+     * Signs in with a Google ID token, linking or creating the account. Counts toward the per-IP
+     * login limit before anything else, so a flood is refused without verifying tokens.
+     */
+    public Session loginWithGoogle(String credential, String clientIp) {
+        enforce(rateLimiter.consume(LOGIN_IP, clientIp));
+        return startSession(googleAccounts.findOrCreate(googleTokens.verify(credential)));
     }
 
     public Session refresh(String rawRefreshToken) {

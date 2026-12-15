@@ -1,8 +1,8 @@
 # Authentication
 
 Accounts sign up with an email, a username and a password, and log in with either the username
-or the email. The behaviour contract is `openspec/specs/user-auth/spec.md`; this page explains how
-it is built.
+or the email, or continue with a Google account. The behaviour contract is
+`openspec/specs/user-auth/spec.md`; this page explains how it is built.
 
 ## Tokens
 
@@ -11,7 +11,7 @@ it is built.
 | Access token | HS256 JWT, `sub` = account id, `iss` = `insta-clone` | 15 min | Web: JavaScript memory only. Mobile: secure storage | Nowhere (stateless check) |
 | Refresh token | 32 random bytes, base64url (43 chars) | 30 days | Web: `refresh_token` cookie. Mobile: secure storage | `refresh_tokens.token_hash` = SHA-256 of it |
 
-Every API call except sign-up, login, refresh, logout, health and `/v3/api-docs` needs
+Every API call except sign-up, login, Google sign-in, refresh, logout, health and `/v3/api-docs` needs
 `Authorization: Bearer <access token>`; otherwise it gets a problem+json 401. Checking the token
 needs no database query, which keeps hot paths such as the feed cheap. The cost: a stolen access
 token stays valid until it expires (at most 15 minutes, also after logout).
@@ -88,7 +88,44 @@ sequenceDiagram
   minimum). Parameters are in `app.auth.argon2`; raising them re-hashes each password at its next
   login.
 - Login with an unknown identifier still verifies against a fixed dummy hash, so both failures take
-  the same time and return the same 401.
+  the same time and return the same 401. Accounts created through Google have no password
+  (`password_hash` is null); they take the same path and always get that 401.
+
+## Sign in with Google
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant G as Google
+    participant A as API
+    B->>G: GIS button → account chooser popup
+    G-->>B: ID token (credential, RS256 JWT)
+    B->>A: POST /auth/google { credential }
+    A->>G: JWK set (cached, refetched on unknown key id)
+    A-->>B: AuthResponse + refresh cookie (as login)
+```
+
+- **Web**: `web/src/auth/googleIdentity.ts` adds `https://accounts.google.com/gsi/client` only when
+  `VITE_GOOGLE_CLIENT_ID` is set and a login or sign-up page is open, then renders Google's own
+  button (`continue_with` / `signup_with`, `outline` or `filled_black` by appearance, popup mode).
+  The callback posts the credential and navigates like login. Without a client ID the pages show an
+  inert "Continue with Google" button. No CSP is set anywhere today; one added later must allow
+  `https://accounts.google.com/gsi/` in `script-src`, `frame-src`, `connect-src` and `style-src`.
+- **Verification** (`GoogleIdTokenVerifier`, Nimbus, not a `JwtDecoder` bean so the resource server
+  keeps only our own decoder): RS256 signature against `app.auth.google.jwk-set-uri`, `iss` in
+  `app.auth.google.issuers`, `aud` contains the client ID, `exp` with 60 s skew on the application
+  clock, `email_verified` true and an `email`. Failure: 401 `/problems/invalid-google-credential`.
+  Key set unreachable: 503 `/problems/google-unavailable`. No client ID: 404
+  `/problems/google-login-disabled`. Each request counts toward the `login-ip` limit first.
+- **Accounts** (`GoogleAccounts`): `user_identities (provider, subject)` → account; otherwise the
+  account with the same email is linked; otherwise a new account is created with no password, the
+  display name from the `name` claim (cut to 50 characters) and a username from the email's local
+  part (`Ana.Dev+pics@gmail.com` → `ana.dev`, then `ana.dev1` … `ana.dev99` if taken, `user_` prefix
+  below 3 characters; see `DerivedUsernames`). Each attempt is one transaction; a unique violation
+  from a concurrent first sign-in retries it (3 attempts). The Google profile photo is not imported.
+- **Known trade-off**: password sign-ups do not verify emails, so whoever registers an address
+  with a password first owns the account that a later Google sign-in with that address is linked
+  to. Email verification would close this.
 
 ## Rate limits
 
@@ -97,7 +134,7 @@ by a Lua script):
 
 | Rule | Key | Limit | Counted |
 |---|---|---|---|
-| `login-ip` | client IP | 10 / minute | every login attempt |
+| `login-ip` | client IP | 10 / minute | every login and Google sign-in attempt |
 | `login-id-fail` | normalized identifier | 5 / 15 minutes | failed logins; checked before the password |
 | `signup-ip` | client IP | 5 / hour | every sign-up attempt |
 
@@ -118,6 +155,10 @@ production that is Caddy on the Docker network; the API port is never published 
 | `app.auth.access-token-ttl` | | `15m` |
 | `app.auth.refresh-token-ttl` | | `30d` |
 | `app.web.allowed-origins` | | `http://localhost:5173` |
+| `app.auth.google.client-id` | `AUTH_GOOGLE_CLIENT_ID` | empty: Google sign-in off (404). Web: `VITE_GOOGLE_CLIENT_ID`, same value |
+| `app.auth.google.jwk-set-uri` | | `https://www.googleapis.com/oauth2/v3/certs` |
+| `app.auth.google.issuers` | | `https://accounts.google.com`, `accounts.google.com` |
+| `app.auth.google.clock-skew` | | `60s` |
 
 Generate a secret with `openssl rand -base64 48`. Rotating it signs every user out of their
 current access token only: the web app refreshes and continues. Deployed environments must not run

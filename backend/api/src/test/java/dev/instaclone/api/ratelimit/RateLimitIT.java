@@ -92,6 +92,20 @@ class RateLimitIT {
     }
 
     @Test
+    void googleSignInSharesTheLoginLimitPerAddress() {
+        String ip = randomIp();
+        for (int i = 0; i < 10; i++) {
+            assertThat(login(ip, unique(), "wrong password").statusCode()).isEqualTo(401);
+        }
+
+        HttpResponse<String> response = post("/api/v1/auth/google", ip, "{\"credential\":\"not-a-jwt\"}");
+
+        // Throttled before the token is looked at (or Google sign-in being off, as here, is reported).
+        assertThat(response.statusCode()).isEqualTo(429);
+        assertThat(response.headers().firstValue("Retry-After")).isPresent();
+    }
+
+    @Test
     void sixthLoginAfterFiveFailuresIsThrottledEvenWithTheRightPassword() {
         String username = unique();
         assertThat(signup(randomIp(), username).statusCode()).isEqualTo(201);

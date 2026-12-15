@@ -87,6 +87,14 @@ app:
       memory-kib: 19456
       iterations: 2
       parallelism: 1
+    google:
+      # OAuth Web client ID from the Google Auth Platform; empty turns "Continue with Google" off (404).
+      client-id: ${AUTH_GOOGLE_CLIENT_ID:}
+      jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+      issuers:
+        - https://accounts.google.com
+        - accounts.google.com
+      clock-skew: 60s
   rate-limit:
     rules:
       login-ip:

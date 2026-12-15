@@ -859,6 +859,81 @@
         "security" : [ ]
       }
     },
+    "/api/v1/auth/google" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "summary" : "Sign in with a Google ID token; links an account with the same email or creates one",
+        "operationId" : "google",
+        "parameters" : [ {
+          "name" : "X-Client-Platform",
+          "in" : "header",
+          "description" : "`mobile` returns the refresh token in the body"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GoogleLoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Signed in",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Google ID token invalid, expired, for another client or without a verified email",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Google sign-in is not configured on this server",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many attempts",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Google's signing keys could not be fetched",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
     "/api/v1/me/profile" : {
       "patch" : {
         "tags" : [ "profile-controller" ],
@@ -1911,6 +1986,16 @@
           }
         },
         "required" : [ "identifier", "password" ]
+      },
+      "GoogleLoginRequest" : {
+        "type" : "object",
+        "description" : "credential is the Google ID token from Google Identity Services",
+        "properties" : {
+          "credential" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "credential" ]
       },
       "UpdateProfileRequest" : {
         "type" : "object",

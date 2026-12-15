@@ -69,4 +69,18 @@ class ProfileTextTest {
         assertThat(result.isValid()).isTrue();
         assertThat(result.value()).isEqualTo("\u00e9".repeat(50));
     }
+
+    @Test
+    void fittedDisplayNameCutsToFiftyCodePointsAndDropsControlCharacters() {
+        assertThat(ProfileText.fittedDisplayName("  Ana\tDev\u0007 ")).isEqualTo("AnaDev");
+        assertThat(ProfileText.fittedDisplayName(EMOJI.repeat(60))).isEqualTo(EMOJI.repeat(50));
+        assertThat(ProfileText.fittedDisplayName("a".repeat(49) + " b")).isEqualTo("a".repeat(49));
+        assertThat(ProfileText.displayName(ProfileText.fittedDisplayName("x".repeat(80))).isValid()).isTrue();
+    }
+
+    @Test
+    void fittedDisplayNameOfNothingIsNull() {
+        assertThat(ProfileText.fittedDisplayName(null)).isNull();
+        assertThat(ProfileText.fittedDisplayName(" \u0000 ")).isNull();
+    }
 }

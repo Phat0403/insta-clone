@@ -290,8 +290,14 @@ class MediaPipelineIT extends JobsIntegrationTest {
         } finally {
             request.end();
         }
+        // The job is marked SUCCEEDED inside its span, which ends just after: wait for the span itself.
         await(WAIT, () -> jobCount(MediaJobs.POST_PUBLISHED, "SUCCEEDED") == 1);
-        tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
+        await(WAIT, () -> {
+            tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
+            return spans.getFinishedSpanItems().stream()
+                    .anyMatch(span -> span.getTraceId().equals(request.context().traceId())
+                            && span.getName().equals("job " + MediaJobs.POST_PUBLISHED));
+        });
 
         SpanData requestSpan = named(spans.getFinishedSpanItems(), "POST /api/v1/posts");
         // Spans of earlier tests may still arrive late, so look only inside this request's trace.

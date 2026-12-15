@@ -24,7 +24,8 @@ public class User implements Persistable<Long> {
     @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    /** Null for accounts created through Google sign-in: they cannot log in with a password. */
+    @Column(name = "password_hash")
     private String passwordHash;
 
     @Column(name = "created_at", nullable = false)

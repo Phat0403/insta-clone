@@ -2,6 +2,7 @@ package dev.instaclone.api.auth;
 
 import dev.instaclone.api.auth.AuthDtos.AccountSummary;
 import dev.instaclone.api.auth.AuthDtos.AuthResponse;
+import dev.instaclone.api.auth.AuthDtos.GoogleLoginRequest;
 import dev.instaclone.api.auth.AuthDtos.LoginRequest;
 import dev.instaclone.api.auth.AuthDtos.RefreshRequest;
 import dev.instaclone.api.auth.AuthDtos.SignupRequest;
@@ -70,6 +71,19 @@ public class AuthController {
     @ApiResponse(responseCode = "429", description = "Too many attempts", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
     public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest body, HttpServletRequest request) {
         AuthService.Session session = auth.login(body.identifier(), body.password(), request.getRemoteAddr());
+        return sessionResponse(HttpStatus.OK, session, isMobile(request));
+    }
+
+    @PostMapping("/google")
+    @Operation(summary = "Sign in with a Google ID token; links an account with the same email or creates one")
+    @Parameter(name = PLATFORM_HEADER, in = ParameterIn.HEADER, description = "`mobile` returns the refresh token in the body")
+    @ApiResponse(responseCode = "200", description = "Signed in")
+    @ApiResponse(responseCode = "401", description = "Google ID token invalid, expired, for another client or without a verified email", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
+    @ApiResponse(responseCode = "404", description = "Google sign-in is not configured on this server", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
+    @ApiResponse(responseCode = "429", description = "Too many attempts", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
+    @ApiResponse(responseCode = "503", description = "Google's signing keys could not be fetched", content = @Content(mediaType = ProblemSchema.MEDIA_TYPE, schema = @Schema(implementation = ProblemSchema.class)))
+    public ResponseEntity<AuthResponse> google(@RequestBody GoogleLoginRequest body, HttpServletRequest request) {
+        AuthService.Session session = auth.loginWithGoogle(body.credential(), request.getRemoteAddr());
         return sessionResponse(HttpStatus.OK, session, isMobile(request));
     }
 

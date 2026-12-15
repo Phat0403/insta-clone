@@ -18,6 +18,11 @@ public final class AuthDtos {
     public record LoginRequest(String identifier, String password) {
     }
 
+    @Schema(requiredProperties = {"credential"},
+            description = "credential is the Google ID token from Google Identity Services")
+    public record GoogleLoginRequest(String credential) {
+    }
+
     @Schema(description = "Mobile clients only; web clients send the refresh_token cookie instead")
     public record RefreshRequest(String refreshToken) {
     }
