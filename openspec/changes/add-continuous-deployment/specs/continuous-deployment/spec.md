@@ -102,7 +102,7 @@ The deployment SHALL supply runtime secrets to the API and worker from the cloud
 The API hostname SHALL serve only the API's public endpoints over HTTPS; management and worker endpoints MUST NOT be reachable through it.
 
 #### Scenario: Management endpoint blocked
-- **WHEN** a client requests `https://api.<domain>/actuator/health`
+- **WHEN** a client requests `https://insta-api.<domain>/actuator/health`
 - **THEN** the response is HTTP 404 and no management data is returned
 
 ### Requirement: Original client address preserved

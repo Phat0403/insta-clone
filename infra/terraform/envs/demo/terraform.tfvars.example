@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored) and adjust.
+project_id            = "instaclone-346341"
+domain                = "phat.fyi"
+cloudflare_account_id = "5d3bca134010854f888f3a56d7a185fb"
+cost_mode             = "standard"
+
+# Defaults, shown for reference.
+# region              = "asia-southeast1"
+# zone                = "asia-southeast1-b"
+# hostname_prefix     = "insta" # demo: insta., insta-api., insta-img.<domain>
+# machine_type        = null    # e2-medium (standard) / e2-small (economy)
+# deletion_protection = false
+# retain_cloud_sql    = false   # true only during a standard -> economy switch

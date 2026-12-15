@@ -1,0 +1,63 @@
+# Secret Manager secrets "<env>-<name>". runtime-env=true marks those the deploy scripts inject
+# into containers as environment variables; the TLS pair is mounted into Caddy instead.
+# Generated values end up in Terraform state (private, versioned, owner-only bucket).
+locals {
+  secrets = {
+    "db-password"          = { runtime_env = true }
+    "r2-access-key-id"     = { runtime_env = true }
+    "r2-secret-access-key" = { runtime_env = true }
+    "origin-tls-cert"      = { runtime_env = false }
+    "origin-tls-key"       = { runtime_env = false }
+  }
+}
+
+resource "google_secret_manager_secret" "this" {
+  for_each = local.secrets
+
+  secret_id = "${var.environment_name}-${each.key}"
+  labels    = merge(local.labels, { runtime-env = tostring(each.value.runtime_env) })
+
+  replication {
+    auto {}
+  }
+}
+
+# Only the VM's identity can read the values; the deployer is not granted access.
+resource "google_secret_manager_secret_iam_member" "vm_accessor" {
+  for_each = local.secrets
+
+  secret_id = google_secret_manager_secret.this[each.key].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.vm.member
+}
+
+resource "random_password" "db" {
+  length  = 32
+  special = false
+}
+
+resource "google_secret_manager_secret_version" "db_password" {
+  secret      = google_secret_manager_secret.this["db-password"].id
+  secret_data = random_password.db.result
+}
+
+# S3 credentials of the R2 runtime token (cloudflare.tf).
+resource "google_secret_manager_secret_version" "r2_access_key_id" {
+  secret      = google_secret_manager_secret.this["r2-access-key-id"].id
+  secret_data = cloudflare_account_token.r2_runtime.id
+}
+
+resource "google_secret_manager_secret_version" "r2_secret_access_key" {
+  secret      = google_secret_manager_secret.this["r2-secret-access-key"].id
+  secret_data = sha256(cloudflare_account_token.r2_runtime.value)
+}
+
+resource "google_secret_manager_secret_version" "origin_tls_cert" {
+  secret      = google_secret_manager_secret.this["origin-tls-cert"].id
+  secret_data = cloudflare_origin_ca_certificate.api.certificate
+}
+
+resource "google_secret_manager_secret_version" "origin_tls_key" {
+  secret      = google_secret_manager_secret.this["origin-tls-key"].id
+  secret_data = tls_private_key.origin.private_key_pem
+}

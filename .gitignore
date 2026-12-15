@@ -25,6 +25,9 @@ web/blob-report/
 .env
 .env.*
 !.env.example
+infra/.secrets/
+infra/terraform/**/*.plan
+infra/terraform/**/*.tfplan
 
 # Terraform
 .terraform/
@@ -32,6 +35,9 @@ web/blob-report/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+# Local-only overrides (e.g. bootstrap's first apply with local state)
+override.tf
+*_override.tf
 crash.log
 
 # Synthetic dataset manifests (datagen)

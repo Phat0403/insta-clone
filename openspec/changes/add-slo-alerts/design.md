@@ -33,7 +33,7 @@
   - `FeedLatencySLO`: feed p99 (5 m) > 300 ms, `for: 10m`.
   - `QueueLagSLO`: max oldest age > 30 s, `for: 10m`.
   - `UploadToVisibleSLO`: p95 (1 h) > 10 s, `for: 10m`.
-  - `ApiDown`: Grafana Cloud Synthetic Monitoring HTTP check on `https://api.<domain>/actuator/health` failing, `for: 3m` (free tier includes a small number of checks).
+  - `ApiDown`: Grafana Cloud Synthetic Monitoring HTTP check on `https://insta-api.<domain>/actuator/health` failing, `for: 3m` (free tier includes a small number of checks).
   - `WorkerDown`: worker heartbeat metric (`app.heartbeat` gauge exported every 15 s) absent, `for: 3m` (the worker has no public endpoint).
   - `TelemetryMissing`: no API metrics received, `for: 10m` (catches a broken collector).
   - `DeadJobs`: `increase(jobs_dead[5m]) > 0`, `for: 0m`.
@@ -48,7 +48,7 @@
 - `route` is the React Router route pattern (`/`, `/p/:postId`, `/:username`), never the concrete URL. `deviceClass` = mobile/desktop from viewport width. No user id is sent; the endpoint ignores the auth header and does not log IPs.
 - API validates: name in {LCP, CLS, INP}; value ranges (LCP/INP 0-60,000 ms, CLS 0-10); route in an allowlist (others become `other`); max 10 entries per request; rate limit 30 requests/min per client IP using the existing Valkey rate limiter (IP used only for the limiter key, not stored in metrics). Records `web.vitals{name, route, device}` distribution summaries with histogram buckets around the thresholds (LCP 2.5 s/4 s, CLS 0.1/0.25, INP 200/500 ms). Cardinality: 3 x ~5 x 2 = 30 series.
 - Alternative: Grafana Faro web SDK sending directly to Grafana Cloud. Rejected: exposes an ingest key in the SPA and adds a second telemetry path; one endpoint keeps the pipeline and privacy rules in our code.
-- CORS: the endpoint allows the web origin `app.<domain>` (same as the rest of the API).
+- CORS: the endpoint allows the web origin `insta.<domain>` (same as the rest of the API).
 
 ### D5. Runbooks
 - `docs/runbooks/<alert>.md` for each rule: meaning, dashboard link, how to confirm (queries/log search by trace id), first mitigations (e.g. feed: check Valkey memory/rebuild rate, switch `app.feed.strategy`; queue: check worker, dead jobs, requeue command; upload: check media job failures, libvips errors), and when to escalate (none: single owner; note the decision in the runbook).

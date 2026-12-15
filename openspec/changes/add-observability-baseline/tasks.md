@@ -34,7 +34,7 @@
 
 ## 6. Integration check
 
-- [ ] 6.1 On the deployed demo: open `https://app.<domain>`, take the `X-Trace-Id` of the health request from the browser dev tools, find the trace in Grafana Cloud (server span + DB/cache spans, service version = deployed SHA), jump to its logs, and confirm API and worker JVM metrics are present for the `demo` environment.
+- [ ] 6.1 On the deployed demo: open `https://insta.<domain>`, take the `X-Trace-Id` of the health request from the browser dev tools, find the trace in Grafana Cloud (server span + DB/cache spans, service version = deployed SHA), jump to its logs, and confirm API and worker JVM metrics are present for the `demo` environment.
 
 ## Workflow follow-up
 

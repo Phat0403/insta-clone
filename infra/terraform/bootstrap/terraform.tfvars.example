@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (gitignored) and adjust.
+project_id         = "instaclone-346341"
+billing_account_id = "013ACC-9E99F7-C3464C"
+owner_email        = "dangtanphat9a1@gmail.com"
+
+# Defaults, shown for reference.
+# region               = "asia-southeast1"
+# budget_currency      = "VND" # must equal the billing account currency
+# monthly_budget       = 1200000
+# net_spend_threshold  = 25000
+# github_repository    = "Phat0403/insta-clone"
+# github_repository_id = "1477406576"
