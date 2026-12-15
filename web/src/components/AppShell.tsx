@@ -1,6 +1,5 @@
 // Instagram's navigation: a top bar and bottom tab bar on phones, an icon rail from 768 px and a
 // labelled sidebar from 1280 px. CSS breakpoints pick the layout; the hidden ones are display:none.
-import { useQuery } from "@tanstack/react-query";
 import {
   Clapperboard,
   Compass,
@@ -19,7 +18,7 @@ import { InertButton } from "@/components/InertButton";
 import { MoreMenu } from "@/components/MoreMenu";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Wordmark } from "@/components/Wordmark";
-import { fetchProfile, profileKey } from "@/features/profile/profileApi";
+import { useProfile } from "@/features/profile/profileApi";
 import { UserSearchBox } from "@/features/search/UserSearchBox";
 import { cn } from "@/lib/utils";
 
@@ -28,16 +27,6 @@ const ITEM =
 const ICON = "h-6 w-6 shrink-0 transition-transform group-hover:scale-105";
 const TAB = "flex h-full items-center justify-center";
 const strokeFor = (active: boolean) => (active ? 2.75 : 2);
-
-/** The signed-in user's avatar if their profile is already cached; never fetches it. */
-function useCachedAvatarUrl(username: string) {
-  const { data } = useQuery({
-    queryKey: profileKey(username),
-    queryFn: () => fetchProfile(username),
-    enabled: false,
-  });
-  return data?.avatarUrl ?? null;
-}
 
 /** A camera glyph standing in for Instagram's logo in the icon rail. */
 function LogoGlyph({ className }: { className?: string }) {
@@ -85,7 +74,9 @@ function ProfileIcon({
 export function AppShell() {
   const { state } = useAuth();
   const username = state.user?.username ?? "";
-  const avatarUrl = useCachedAvatarUrl(username);
+  // Shares the cached profile with the profile page, the feed's side column and edit profile, so an
+  // avatar change shows here at once.
+  const avatarUrl = useProfile(username).data?.avatarUrl ?? null;
   const location = useLocation();
   // The panel belongs to the page it was opened on: any navigation closes it.
   const [searchOpenedAt, setSearchOpenedAt] = useState<string | null>(null);

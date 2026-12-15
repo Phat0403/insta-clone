@@ -183,6 +183,29 @@ class FollowIT extends ApiIntegrationTest {
     }
 
     @Test
+    void listEntriesCarryTheAvatarUrlOrNull() {
+        TestAccount ana = signup();
+        TestAccount bob = signup();
+        TestAccount carl = signup();
+        long avatar = uploadAvatarAndConfirm(bob);
+        assertThat(Http.send(HttpRequest.newBuilder(URI.create(url("/api/v1/me/avatar")))
+                .header("Authorization", "Bearer " + bob.accessToken())
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"mediaId\":\"" + avatar + "\"}"))
+                .build()).statusCode()).isEqualTo(200);
+        follow(bob, ana);
+        follow(carl, ana);
+        String bobsAvatarUrl = json(send("GET", "/api/v1/users/" + bob.username(), ana)).get("avatarUrl").asString();
+
+        JsonNode page = json(send("GET", "/api/v1/users/" + ana.username() + "/followers", ana));
+
+        assertThat(usernames(page)).containsExactly(carl.username(), bob.username());
+        JsonNode items = page.get("items");
+        assertThat(items.get(0).get("avatarUrl").isNull()).isTrue();
+        assertThat(items.get(1).get("avatarUrl").asString()).isEqualTo(bobsAvatarUrl).endsWith("/originals/" + avatar);
+    }
+
+    @Test
     void listsRejectBadCursorsAndLimitsAndUnknownUsers() {
         TestAccount ana = signup();
         String base = "/api/v1/users/" + ana.username() + "/followers";

@@ -69,6 +69,7 @@ describe("following", () => {
       id: String(n),
       username: `fan_${n}`,
       displayName: null,
+      avatarUrl: n === 1 ? "http://img.test/originals/a1" : null,
       followedByMe,
     });
     fakeApi({
@@ -86,6 +87,11 @@ describe("following", () => {
     expect(await screen.findByRole("link", { name: /fan_1/ })).toHaveAttribute("href", "/fan_1");
     const rows = within(screen.getByRole("list", { name: "Followers" })).getAllByRole("listitem");
     expect(within(rows[0]!).getByRole("button", { name: "Following" })).toBeInTheDocument();
+    expect(within(rows[0]!).getByRole("img", { name: "fan_1's profile picture" })).toHaveAttribute(
+      "src",
+      "http://img.test/originals/a1",
+    );
+    expect(within(rows[1]!).queryByRole("img")).not.toBeInTheDocument();
     expect(within(rows[2]!).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText("fan_3")).not.toBeInTheDocument();
 

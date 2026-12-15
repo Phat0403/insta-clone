@@ -1,6 +1,7 @@
 package dev.instaclone.api.follow;
 
 import dev.instaclone.api.feed.PullAuthors;
+import dev.instaclone.api.media.MediaProperties;
 import dev.instaclone.api.web.ApiProblem;
 import dev.instaclone.common.account.CredentialRules;
 import dev.instaclone.common.feed.FeedJobs;
@@ -36,11 +37,13 @@ public class FollowService {
     private final JdbcClient jdbc;
     private final JobQueue jobs;
     private final PullAuthors pullAuthors;
+    private final MediaProperties media;
 
-    public FollowService(JdbcClient jdbc, JobQueue jobs, PullAuthors pullAuthors) {
+    public FollowService(JdbcClient jdbc, JobQueue jobs, PullAuthors pullAuthors, MediaProperties media) {
         this.jdbc = jdbc;
         this.jobs = jobs;
         this.pullAuthors = pullAuthors;
+        this.media = media;
     }
 
     @Transactional
@@ -121,8 +124,9 @@ public class FollowService {
     private Page list(long viewerId, long ownerId, KeysetCursor cursor, int limit, String ownerColumn, String otherColumn) {
         String after = cursor == null ? "" : " AND (f.created_at, f.%s) < (:after_time, :after_id)".formatted(otherColumn);
         JdbcClient.StatementSpec statement = jdbc.sql("""
-                SELECT u.id, u.username, u.display_name, f.created_at
+                SELECT u.id, u.username, u.display_name, m.object_key AS avatar_key, f.created_at
                 FROM follows f JOIN users u ON u.id = f.%2$s
+                LEFT JOIN media m ON m.id = u.avatar_media_id
                 WHERE f.%1$s = :owner%3$s
                 ORDER BY f.created_at DESC, f.%2$s DESC
                 LIMIT :fetch""".formatted(ownerColumn, otherColumn, after))
@@ -134,13 +138,15 @@ public class FollowService {
                     .param("after_id", cursor.id());
         }
         List<Row> rows = statement.query((rs, i) -> new Row(rs.getLong("id"), rs.getString("username"),
-                rs.getString("display_name"), rs.getObject("created_at", OffsetDateTime.class).toInstant())).list();
+                rs.getString("display_name"), media.publicUrlOrNull(rs.getString("avatar_key")),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant())).list();
 
         boolean hasMore = rows.size() > limit;
         List<Row> page = hasMore ? rows.subList(0, limit) : rows;
         Set<Long> followed = followedAmong(viewerId, page.stream().map(Row::id).toList());
         List<FollowEntry> items = page.stream()
-                .map(row -> new FollowEntry(row.id(), row.username(), row.displayName(), followed.contains(row.id())))
+                .map(row -> new FollowEntry(row.id(), row.username(), row.displayName(), row.avatarUrl(),
+                        followed.contains(row.id())))
                 .toList();
         String nextCursor = null;
         if (hasMore) {
@@ -199,13 +205,13 @@ public class FollowService {
         return jdbc.sql("SELECT follower_count FROM users WHERE id = :id").param("id", userId).query(Integer.class).single();
     }
 
-    private record Row(long id, String username, String displayName, Instant followedAt) {
+    private record Row(long id, String username, String displayName, String avatarUrl, Instant followedAt) {
     }
 
     public record FollowState(boolean following, int followerCount) {
     }
 
-    public record FollowEntry(long id, String username, String displayName, boolean followedByMe) {
+    public record FollowEntry(long id, String username, String displayName, String avatarUrl, boolean followedByMe) {
     }
 
     public record Page(List<FollowEntry> items, String nextCursor) {

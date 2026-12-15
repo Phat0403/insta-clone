@@ -84,8 +84,10 @@ public class FollowController {
         }
     }
 
-    @Schema(name = "UserListItem", requiredProperties = {"id", "username", "displayName", "followedByMe"})
-    public record UserListItem(String id, String username, @Schema(nullable = true) String displayName, boolean followedByMe) {
+    @Schema(name = "UserListItem", requiredProperties = {"id", "username", "displayName", "avatarUrl", "followedByMe"})
+    public record UserListItem(String id, String username, @Schema(nullable = true) String displayName,
+            @Schema(nullable = true, description = "Public URL of the avatar; null when the user has none") String avatarUrl,
+            boolean followedByMe) {
     }
 
     @Schema(name = "UserPage", requiredProperties = {"items", "nextCursor"})
@@ -93,7 +95,8 @@ public class FollowController {
 
         static UserPage of(FollowService.Page page) {
             return new UserPage(page.items().stream()
-                    .map(e -> new UserListItem(Long.toString(e.id()), e.username(), e.displayName(), e.followedByMe()))
+                    .map(e -> new UserListItem(Long.toString(e.id()), e.username(), e.displayName(), e.avatarUrl(),
+                            e.followedByMe()))
                     .toList(), page.nextCursor());
         }
     }

@@ -56,8 +56,11 @@ export function FollowListPage({ kind }: { kind: FollowListKind }) {
           {users.map((user) => (
             <li key={user.id} className="flex items-center justify-between gap-3 px-4 py-2">
               <Link to={`/${user.username}`} className="flex min-w-0 items-center gap-3">
-                {/* The list API has no avatar URL, so every row shows the initial. */}
-                <UserAvatar username={user.username} url={null} className="h-11 w-11 text-lg" />
+                <UserAvatar
+                  username={user.username}
+                  url={user.avatarUrl}
+                  className="h-11 w-11 text-lg"
+                />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold">{user.username}</span>
                   {user.displayName && (
