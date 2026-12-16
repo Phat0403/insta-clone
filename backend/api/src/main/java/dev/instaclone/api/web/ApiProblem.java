@@ -106,6 +106,22 @@ public class ApiProblem extends RuntimeException {
                 "You cannot follow your own account.", List.of(), null);
     }
 
+    public static ApiProblem cannotMessageSelf() {
+        return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/cannot-message-self", "Cannot message yourself",
+                "You cannot start a conversation with your own account.", List.of(), null);
+    }
+
+    public static ApiProblem conversationNotFound() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "/problems/conversation-not-found", "Conversation not found",
+                "This conversation does not exist or you are not part of it.", List.of(), null);
+    }
+
+    public static ApiProblem clientMessageIdReused() {
+        return new ApiProblem(HttpStatus.CONFLICT, "/problems/client-message-id-reused", "Message id already used",
+                "You already used this clientMessageId for a message in another conversation.",
+                List.of(new FieldError("clientMessageId", "Already used in another conversation")), null);
+    }
+
     public static ApiProblem invalidCursor(String detail) {
         return new ApiProblem(HttpStatus.BAD_REQUEST, "/problems/invalid-cursor", "Invalid cursor", detail,
                 List.of(), null);

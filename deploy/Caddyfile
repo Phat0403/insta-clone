@@ -15,6 +15,9 @@
 		format json
 	}
 
+	# /api/* includes the realtime WebSocket (/api/v1/realtime): reverse_proxy passes Upgrade
+	# requests through as is (Cloudflare proxies WebSockets by default; the API pings every 25 s,
+	# well within Cloudflare's 100 s idle timeout).
 	@api path /api/* /v3/api-docs /v3/api-docs/*
 	handle @api {
 		reverse_proxy api:8080 {

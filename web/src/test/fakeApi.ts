@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-type Handler = (init: RequestInit | undefined, url: URL) => Response | Promise<Response>;
+export type Handler = (init: RequestInit | undefined, url: URL) => Response | Promise<Response>;
 
 export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

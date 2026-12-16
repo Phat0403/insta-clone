@@ -14,8 +14,8 @@ import {
   ACTION_BUTTON,
   ACTION_ICON,
   Carousel,
-  InertPostActions,
   PostAuthorHeader,
+  ShareAndSaveActions,
 } from "./PostCard";
 import { PostMenu } from "./PostMenu";
 import { PostStatusPanel } from "./PostStatus";
@@ -137,7 +137,7 @@ function PostDetail({ post }: { post: Post }) {
                 >
                   <MessageCircle className={cn(ACTION_ICON, "-scale-x-100")} />
                 </button>
-                <InertPostActions />
+                <ShareAndSaveActions post={post} />
               </div>
               <LikeError setLiked={setLiked} />
               <LikeCount post={post} className="mb-2 mt-1" />

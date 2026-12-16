@@ -9,6 +9,7 @@ import { InertButton } from "@/components/InertButton";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ProfileFollowButton } from "@/features/follow/FollowButton";
+import { MessageButton } from "@/features/messages/MessageButton";
 import { ProfilePostsGrid } from "@/features/posts/ProfilePostsGrid";
 import { cn } from "@/lib/utils";
 import { useProfile } from "./profileApi";
@@ -68,7 +69,7 @@ export function ProfilePage() {
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-3 [grid-area:title] md:mb-5 md:gap-x-5 md:pt-2">
           <h1 className="min-w-0 truncate text-xl">{profile.username}</h1>
-          <div className="order-3 flex basis-full gap-2 md:order-2 md:basis-auto">
+          <div className="order-3 flex basis-full flex-wrap gap-2 md:order-2 md:basis-auto">
             {isOwnProfile ? (
               <>
                 <Button
@@ -88,7 +89,7 @@ export function ProfilePage() {
                   following={profile.followedByMe}
                   className="flex-1 md:flex-none"
                 />
-                <InertButton className={secondaryButton}>Message</InertButton>
+                <MessageButton username={profile.username} className={secondaryButton} />
               </>
             )}
           </div>

@@ -40,9 +40,10 @@ describe("app shell", () => {
     for (const name of ["Home", "Create", "ana_dev"]) {
       expect(nav.getByRole("link", { name })).toBeInTheDocument();
     }
+    expect(nav.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/direct/inbox");
     expect(nav.getByRole("button", { name: "Search" })).toBeInTheDocument();
     expect(nav.getByRole("button", { name: "More" })).toHaveAttribute("aria-haspopup", "menu");
-    for (const name of ["Explore", "Reels", "Messages", "Notifications"]) {
+    for (const name of ["Explore", "Reels", "Notifications"]) {
       expect(nav.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
     }
 
@@ -60,6 +61,7 @@ describe("app shell", () => {
       "aria-disabled",
       "true",
     );
+    expect(topBar.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/direct/inbox");
     expect(topBar.getByRole("button", { name: "More" })).toBeInTheDocument();
   });
 
