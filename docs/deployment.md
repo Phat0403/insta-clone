@@ -63,7 +63,7 @@ Everything lives under `/opt/insta` (root-owned):
 
 | Path | Content |
 |---|---|
-| `<sha>/` | release bundle: `compose.prod.yaml` (+ overlays `compose.prod.*.yaml`), `Caddyfile`, `scripts/`; the newest 5 plus current and previous are kept |
+| `<sha>/` | release bundle: `compose.prod.yaml` (+ overlays `compose.prod.*.yaml`), `Caddyfile`, `scripts/`, `otel-collector/`; the newest 5 plus current and previous are kept |
 | `.env` (mode 600) | written by `scripts/render-env.sh` for the active release: `COMPOSE_FILE`, `COMPOSE_PROFILES`, `APP_IMAGE_TAG`, VM metadata, the `app-env` settings and every runtime secret |
 | `certs/` (mode 600) | Cloudflare Origin CA certificate and key for Caddy |
 | `release/current`, `release/previous`, `release/history` | full SHAs of the running and the previous release; one line per deployment and rollback |
@@ -71,7 +71,7 @@ Everything lives under `/opt/insta` (root-owned):
 ```sh
 gcloud compute ssh insta-demo --zone asia-southeast1-b --tunnel-through-iap
 cd /opt/insta
-sudo docker compose ps                  # caddy, valkey, worker, api (+ postgres in economy mode)
+sudo docker compose ps                  # caddy, valkey, worker, api (+ postgres in economy mode, + otel-collector with telemetry)
 sudo docker compose logs -f --tail 100 api
 cat release/current release/previous; tail release/history
 ```
@@ -81,7 +81,11 @@ routes only `/api/*` and `/v3/api-docs*` to the api; everything else (including 
 ([`deploy/Caddyfile`](../deploy/Caddyfile)). Caddy sets `X-Forwarded-For` from Cloudflare's
 `CF-Connecting-IP`, and the API trusts it because Caddy is a private-network proxy (only Cloudflare
 can reach the VM). Valkey is a cache without persistence. `postgres` (profile `local-db`) runs only
-in economy mode; `migrate` (profile `tools`) is the one-shot migration run.
+in economy mode; `migrate` (profile `tools`) is the one-shot migration run. `otel-collector`
+(overlay [`compose.prod.otel.yaml`](../deploy/compose.prod.otel.yaml), profile `otel`) ships
+traces, metrics and every container's logs to Grafana Cloud once its credentials exist
+([observability](observability.md#collector-on-the-vm)); `deploy.sh` starts it with Caddy and
+Valkey but never fails or waits for it.
 
 ### Configuration
 
@@ -92,11 +96,17 @@ them from the VM metadata ([contract](infrastructure.md#contract-with-deployment
 
 - `DB_HOST` (`db-host`, or `postgres` when `db-mode=local`), `DB_NAME`, `DB_USER`;
 - the `app-env` lines: `APP_STORAGE_*`, `MEDIA_PUBLIC_BASE_URL`, `APP_WEB_ALLOWED_ORIGINS`,
-  `AUTH_GOOGLE_CLIENT_ID`;
+  `AUTH_GOOGLE_CLIENT_ID`, `TRACING_SAMPLING_PROBABILITY`;
 - every secret listed in `runtime-secrets` (the secrets labeled `runtime-env=true`), named without
   the environment prefix in upper snake case: `demo-db-password` → `DB_PASSWORD`,
   `demo-r2-access-key-id` → `R2_ACCESS_KEY_ID`, `demo-r2-secret-access-key` → `R2_SECRET_ACCESS_KEY`,
-  `demo-auth-jwt-secret` → `AUTH_JWT_SECRET`. A new runtime secret needs only Terraform.
+  `demo-auth-jwt-secret` → `AUTH_JWT_SECRET`. A new runtime secret needs only Terraform;
+- the secrets listed in `optional-runtime-secrets` that have a value, named the same way
+  (`demo-grafana-otlp-token` → `GRAFANA_OTLP_TOKEN`); one without a readable version is skipped with
+  a notice instead of failing the deployment;
+- `APP_TELEMETRY_EXPORT_ENABLED` and profile `otel`: `true`/added when the bundle has
+  `compose.prod.otel.yaml` and `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_INSTANCE_ID`, `GRAFANA_OTLP_TOKEN`
+  are all set, otherwise `false` and the deploy log says `telemetry export off`.
 
 The migration run is the API image with `SPRING_PROFILES_ACTIVE=cloud,migrate`: it starts only a
 data source and Flyway, applies pending migrations and exits 0, or non-zero when one fails.
@@ -208,6 +218,7 @@ lowers them automatically:
 | valkey (`maxmemory`) | 320m (256mb) | 160m (128mb) |
 | postgres (economy only) | 512m | 384m |
 | caddy | 64m | 48m |
+| otel-collector (profile `otel`) | 256m | 128m |
 | migrate (one-shot) | 512m | 384m |
 
 ## Rotating credentials
@@ -219,3 +230,5 @@ lowers them automatically:
   working; web sessions recover through their refresh cookie.
 - **R2 runtime credentials / database password:** replace the token or `random_password.db` the
   same way, then redeploy.
+- **Grafana Cloud token:** add a new secret version, redeploy, disable the old version:
+  [observability](observability.md#3-store-the-credentials).

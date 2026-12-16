@@ -1,6 +1,7 @@
 # Local development dependencies.
 #   docker compose -f deploy/compose.dev.yaml up -d                     # postgres, valkey, minio
 #   docker compose -f deploy/compose.dev.yaml --profile app up -d --build  # + api and worker images (E2E)
+#   docker compose -f deploy/compose.dev.yaml --profile observability up -d lgtm  # local Grafana (docs/observability.md)
 # Ports bind to 127.0.0.1 only, on uncommon host ports (15432, 16379, 19000/19001) so they do
 # not clash with other local projects. Image versions match backend/common/src/test/.../ContainerImages.java.
 name: insta-clone
@@ -92,6 +93,9 @@ services:
       SPRING_DATA_REDIS_PORT: "6379"
       # e2e raises the auth rate limits: browser tests sign up and log in repeatedly.
       SPRING_PROFILES_ACTIVE: local,e2e
+      # APP_TELEMETRY_EXPORT_ENABLED=true sends traces and metrics to the lgtm service.
+      APP_TELEMETRY_EXPORT_ENABLED: ${APP_TELEMETRY_EXPORT_ENABLED:-false}
+      APP_TELEMETRY_OTLP_ENDPOINT: http://lgtm:4318
       # Google OAuth Web client ID from the shell or deploy/.env; empty keeps Google sign-in off.
       AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
     ports:
@@ -128,6 +132,8 @@ services:
       SPRING_PROFILES_ACTIVE: local,e2e
       SERVER_PORT: "8081"
       APP_STORAGE_ENDPOINT: http://minio:9000
+      APP_TELEMETRY_EXPORT_ENABLED: ${APP_TELEMETRY_EXPORT_ENABLED:-false}
+      APP_TELEMETRY_OTLP_ENDPOINT: http://lgtm:4318
     depends_on:
       postgres:
         condition: service_healthy
@@ -142,6 +148,17 @@ services:
       timeout: 3s
       retries: 30
       start_period: 20s
+
+  # Local telemetry backend (data is discarded with the container): an OpenTelemetry Collector in
+  # front of Tempo, Prometheus and Loki, with Grafana on http://localhost:3000. Apps
+  # run with APP_TELEMETRY_EXPORT_ENABLED=true export to localhost:4318 (docs/observability.md#local-view).
+  lgtm:
+    profiles: ["observability"]
+    image: grafana/otel-lgtm:0.43.0
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
 
 volumes:
   postgres-data:

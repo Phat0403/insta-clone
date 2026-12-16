@@ -45,14 +45,37 @@
             </exclusions>
         </dependency>
 
-        <!-- Spans and W3C propagation (job trace continuity). Export (OTLP) comes with the observability change. -->
+        <!-- Telemetry (docs/observability.md): Micrometer Tracing with the OpenTelemetry bridge, OTLP span
+             exporter, OTLP meter registry. Export is switched by app.telemetry.export-enabled. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+            <artifactId>spring-boot-starter-opentelemetry</artifactId>
         </dependency>
+        <!-- JDBC spans (SQL text with placeholders, never bound values). -->
+        <dependency>
+            <groupId>net.ttddyy.observation</groupId>
+            <artifactId>datasource-micrometer-spring-boot</artifactId>
+        </dependency>
+        <!-- Carries the current observation (and so the span) into executor threads. -->
         <dependency>
             <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-tracing-bridge-otel</artifactId>
+            <artifactId>context-propagation</artifactId>
+        </dependency>
+        <!-- Telemetry filters for the HTTP server observations; both applications are servlet apps. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-testing</artifactId>
+            <scope>test</scope>
         </dependency>
         <!-- Shared Testcontainers base, published as a test-jar. -->
         <dependency>

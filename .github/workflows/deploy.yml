@@ -287,7 +287,7 @@ jobs:
           bundle="insta-$SHA"
           mkdir "$RUNNER_TEMP/$bundle"
           cp deploy/compose.prod*.yaml deploy/Caddyfile "$RUNNER_TEMP/$bundle/"
-          cp -r deploy/scripts "$RUNNER_TEMP/$bundle/"
+          cp -r deploy/scripts deploy/otel-collector "$RUNNER_TEMP/$bundle/"
           bash deploy/scripts/iap.sh ssh "rm -rf /tmp/$bundle"
           bash deploy/scripts/iap.sh scp "$RUNNER_TEMP/$bundle" "/tmp/"
           bash deploy/scripts/iap.sh ssh "sudo rm -rf /opt/insta/$SHA && sudo mv /tmp/$bundle /opt/insta/$SHA && sudo chown -R root:root /opt/insta/$SHA"

@@ -1,6 +1,8 @@
 package dev.instaclone.api.health;
 
 import dev.instaclone.common.health.DatabaseHealthIndicator;
+import io.micrometer.context.ContextExecutorService;
+import io.micrometer.context.ContextSnapshotFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,7 +36,9 @@ public class HealthController {
     private final HealthIndicator database;
     private final HealthIndicator cache;
     private final String version;
-    private final ExecutorService probes = Executors.newVirtualThreadPerTaskExecutor();
+    // In the request's trace context: the probes' spans are children of the request span.
+    private final ExecutorService probes = ContextExecutorService.wrap(
+            Executors.newVirtualThreadPerTaskExecutor(), ContextSnapshotFactory.builder().build());
 
     public HealthController(DatabaseHealthIndicator database, CacheHealthIndicator cache,
             ObjectProvider<BuildProperties> buildProperties) {

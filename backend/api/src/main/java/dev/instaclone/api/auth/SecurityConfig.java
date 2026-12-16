@@ -2,6 +2,7 @@ package dev.instaclone.api.auth;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
+import dev.instaclone.api.web.TraceIdHeaderFilter;
 import dev.instaclone.api.web.WebProperties;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
@@ -89,6 +90,7 @@ public class SecurityConfig {
         cors.addAllowedMethod("*");
         cors.addAllowedHeader("*");
         cors.addExposedHeader("Retry-After");
+        cors.addExposedHeader(TraceIdHeaderFilter.HEADER);
         cors.setAllowCredentials(true);
         cors.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

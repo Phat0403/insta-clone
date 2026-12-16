@@ -1,0 +1,61 @@
+# Telemetry overlay (docs/observability.md), merged with compose.prod.yaml by render-env.sh like
+# every compose.prod.*.yaml in the bundle. The collector runs only with profile "otel", which
+# render-env.sh enables once the environment's Grafana Cloud credentials exist in Secret Manager;
+# without them nothing here starts and api/worker export nothing (APP_TELEMETRY_EXPORT_ENABLED=false).
+#
+# The collector receives OTLP from api and worker on the compose network (4317/4318, never
+# published), tails every container's log file and exports to Grafana Cloud
+# (otel-collector/config.yaml). Its image has no shell, so there is no container healthcheck:
+# `docker compose exec api wget -qO- http://otel-collector:13133` shows its health, and deploy.sh
+# never waits for it - telemetry must not hold up a release.
+
+# Docker's json-file driver, as configured by the VM startup script (5 x 10 MB), plus the compose
+# service name in every log line, which the collector turns into service.name.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+    labels: com.docker.compose.service
+
+services:
+  otel-collector:
+    profiles: ["otel"]
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    # Root (no capabilities, read-only filesystem) only to read Docker's root-owned log files.
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:?}
+      GRAFANA_OTLP_ENDPOINT: ${GRAFANA_OTLP_ENDPOINT:-}
+      GRAFANA_INSTANCE_ID: ${GRAFANA_INSTANCE_ID:-}
+      GRAFANA_OTLP_TOKEN: ${GRAFANA_OTLP_TOKEN:-}
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - otel-collector-data:/var/lib/otelcol
+    depends_on:
+      valkey:
+        condition: service_started
+    logging: *logging
+    mem_limit: ${OTEL_COLLECTOR_MEM_LIMIT:-256m}
+
+  caddy:
+    logging: *logging
+  valkey:
+    logging: *logging
+  postgres:
+    logging: *logging
+  worker:
+    logging: *logging
+  api:
+    logging: *logging
+  migrate:
+    logging: *logging
+
+volumes:
+  otel-collector-data:

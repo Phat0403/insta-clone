@@ -12,7 +12,16 @@ spring:
       host: ${REDIS_HOST:valkey}
       port: ${REDIS_PORT:6379}
 
+logging:
+  structured:
+    format:
+      console: ${app.telemetry.log-formats.${LOG_FORMAT:json}}
+
 app:
+  telemetry:
+    export-enabled: ${APP_TELEMETRY_EXPORT_ENABLED:true}
+    otlp-endpoint: ${APP_TELEMETRY_OTLP_ENDPOINT:http://otel-collector:4318}
+    environment: ${ENVIRONMENT}
   storage:
     access-key: ${R2_ACCESS_KEY_ID}
     secret-key: ${R2_SECRET_ACCESS_KEY}

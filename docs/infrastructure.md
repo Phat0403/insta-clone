@@ -166,7 +166,10 @@ account, nothing else) is the sensitive output `pages_deploy_token`;
   `<env>-auth-jwt-secret` (48 random bytes, base64) (label `runtime-env=true`: injected into
   containers) and `<env>-origin-tls-cert`, `<env>-origin-tls-key` (Caddy). Generated values are also
   in Terraform state, which is why the state bucket is private, versioned and readable only by
-  project owners.
+  project owners. `<env>-grafana-otlp-endpoint`, `<env>-grafana-instance-id`,
+  `<env>-grafana-otlp-token` (label `runtime-env=true`, optional) are created empty: the owner adds
+  the Grafana Cloud values with `gcloud secrets versions add`, so they never enter the state, and
+  deployments run without telemetry until then ([observability](observability.md#grafana-cloud-setup-owner-once-per-environment)).
 - **Cloudflare:** proxied `A` record for the API hostname, Origin CA certificate for it, R2 bucket
   `insta-<env>-media` on the image hostname (no `r2.dev` URL, no listing, CORS: GET/HEAD/PUT from the
   web origin with `Content-Type`, `Content-Length`, `Cache-Control`), private R2 bucket
@@ -187,8 +190,9 @@ The deploy scripts read these instance metadata keys
 | `registry-url` | `asia-southeast1-docker.pkg.dev/instaclone-346341/insta` |
 | `web-hostname`, `api-hostname`, `img-hostname` | the three hostnames |
 | `media-bucket`, `uploads-bucket` | R2 bucket names |
-| `app-env` | dotenv lines for api and worker: `APP_STORAGE_ENDPOINT`, `APP_STORAGE_PUBLIC_ENDPOINT`, `APP_STORAGE_REGION=auto`, `APP_STORAGE_PATH_STYLE=true`, `APP_STORAGE_BUCKET`, `APP_STORAGE_UPLOADS_BUCKET`, `MEDIA_PUBLIC_BASE_URL`, `APP_WEB_ALLOWED_ORIGINS` (the web origin), `AUTH_GOOGLE_CLIENT_ID` (variable `google_client_id`, may be empty) |
-| `runtime-secrets` | space-separated ids of the `runtime-env=true` secrets (the VM's identity may read them but not list secrets); each becomes an env var without the `<env>-` prefix, e.g. `DB_PASSWORD`, `AUTH_JWT_SECRET` |
+| `app-env` | dotenv lines for api and worker: `APP_STORAGE_ENDPOINT`, `APP_STORAGE_PUBLIC_ENDPOINT`, `APP_STORAGE_REGION=auto`, `APP_STORAGE_PATH_STYLE=true`, `APP_STORAGE_BUCKET`, `APP_STORAGE_UPLOADS_BUCKET`, `MEDIA_PUBLIC_BASE_URL`, `APP_WEB_ALLOWED_ORIGINS` (the web origin), `AUTH_GOOGLE_CLIENT_ID` (variable `google_client_id`, may be empty), `TRACING_SAMPLING_PROBABILITY` (variable `tracing_sampling_probability`, default 1) |
+| `runtime-secrets` | space-separated ids of the required `runtime-env=true` secrets (the VM's identity may read them but not list secrets); each becomes an env var without the `<env>-` prefix, e.g. `DB_PASSWORD`, `AUTH_JWT_SECRET` |
+| `optional-runtime-secrets` | the same for the optional ones whose values the owner adds by hand (`<env>-grafana-*` → `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_INSTANCE_ID`, `GRAFANA_OTLP_TOKEN`); skipped while they have no version |
 
 The same values (no secrets) are in `terraform output environment`; the Pages deploy token is the
 separate sensitive output `pages_deploy_token`.
