@@ -2,6 +2,7 @@ package dev.instaclone.api.auth;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
+import dev.instaclone.api.realtime.RealtimeConfig;
 import dev.instaclone.api.web.TraceIdHeaderFilter;
 import dev.instaclone.api.web.WebProperties;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +29,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Stateless API security: every request authenticates with a bearer access token except sign-up,
- * login, Google sign-in, refresh, logout, health and the OpenAPI document. No server-side session, no CSRF token
+ * login, Google sign-in, refresh, logout, health, the OpenAPI document and the realtime socket handshake (which
+ * authenticates with a single-use ticket instead, see {@code RealtimeTicketService}). No server-side session, no CSRF token
  * (bearer tokens are not sent automatically; the refresh cookie is SameSite=Strict and refresh
  * requires a custom header).
  */
@@ -46,8 +48,8 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/v1/auth/**", "/api/v1/health", "/v3/api-docs", "/v3/api-docs/**",
-                                "/error", "/actuator/**")
+                        .requestMatchers("/api/v1/auth/**", "/api/v1/health", RealtimeConfig.PATH, "/v3/api-docs",
+                                "/v3/api-docs/**", "/error", "/actuator/**")
                         .permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer

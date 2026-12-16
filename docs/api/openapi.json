@@ -284,6 +284,35 @@
         }
       }
     },
+    "/api/v1/realtime/ticket" : {
+      "post" : {
+        "tags" : [ "realtime-controller" ],
+        "summary" : "A single-use ticket for opening the realtime socket: GET /api/v1/realtime?ticket=... (WebSocket)",
+        "operationId" : "ticket",
+        "responses" : {
+          "200" : {
+            "description" : "The ticket; redeem it within expiresIn seconds",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RealtimeTicket"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts" : {
       "post" : {
         "tags" : [ "post-controller" ],
@@ -607,6 +636,408 @@
           },
           "429" : {
             "description" : "More than 60 uploads in an hour",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations" : {
+      "get" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "Your conversations in one folder, most recent activity first",
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "name" : "folder",
+          "in" : "query",
+          "description" : "inbox (default) or requests",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "inbox", "requests" ]
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "description" : "nextCursor of the previous page",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "1 to 50, default 20",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One page",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationPage"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Unknown folder, invalid cursor or limit",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "Your conversation with a user, created if you have none yet",
+        "operationId" : "open",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpenConversationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The existing conversation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "A new conversation; it is listed once it has a message",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "That is your own username",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No user has this username",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversationId}/read" : {
+      "post" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "Mark the conversation read up to a message; an older message than the current position changes nothing",
+        "operationId" : "read",
+        "parameters" : [ {
+          "name" : "conversationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MarkReadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Read position updated (or already further)"
+          },
+          "400" : {
+            "description" : "The message is not in this conversation",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such conversation, or you are not part of it",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversationId}/messages" : {
+      "get" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "A conversation's messages, newest first",
+        "operationId" : "messages",
+        "parameters" : [ {
+          "name" : "conversationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "before",
+          "in" : "query",
+          "description" : "nextCursor of the previous page: older messages",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "1 to 100, default 30",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One page",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MessagePage"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid cursor or limit",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such conversation, or you are not part of it",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "Send text or share a post; repeating a clientMessageId returns the original message",
+        "operationId" : "send",
+        "parameters" : [ {
+          "name" : "conversationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SendMessageRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Already sent with this clientMessageId: the original message",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "The new message",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Missing or invalid clientMessageId, neither or both of text and postId, blank or too long text",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such conversation (or not yours), or the shared post does not exist or is not published",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "This clientMessageId was used in another conversation",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many messages; see Retry-After",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversationId}/accept" : {
+      "post" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "Accept a message request: the conversation moves to your inbox (idempotent)",
+        "operationId" : "accept",
+        "parameters" : [ {
+          "name" : "conversationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "In your inbox"
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such conversation, or you are not part of it",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -1433,6 +1864,35 @@
         }
       }
     },
+    "/api/v1/me/unread" : {
+      "get" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "How many of your conversations have unread messages, per folder",
+        "operationId" : "unread",
+        "responses" : {
+          "200" : {
+            "description" : "The counts",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnreadCounts"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health" : {
       "get" : {
         "tags" : [ "health-controller" ],
@@ -1468,7 +1928,7 @@
       "get" : {
         "tags" : [ "feed-controller" ],
         "summary" : "Your home feed: posts by people you follow and by you, newest first",
-        "operationId" : "read",
+        "operationId" : "read_1",
         "parameters" : [ {
           "name" : "cursor",
           "in" : "query",
@@ -1510,6 +1970,53 @@
           },
           "401" : {
             "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversationId}" : {
+      "get" : {
+        "tags" : [ "conversation-controller" ],
+        "summary" : "One of your conversations",
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "name" : "conversationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The conversation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid access token",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No such conversation, or you are not part of it",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -1686,6 +2193,21 @@
           }
         },
         "required" : [ "avatarUrl", "bio", "displayName", "followedByMe", "followerCount", "followingCount", "id", "postCount", "username" ]
+      },
+      "RealtimeTicket" : {
+        "type" : "object",
+        "properties" : {
+          "ticket" : {
+            "type" : "string",
+            "description" : "Opaque; valid for one connection attempt"
+          },
+          "expiresIn" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Seconds until the ticket expires"
+          }
+        },
+        "required" : [ "expiresIn", "ticket" ]
       },
       "CreatePostRequest" : {
         "type" : "object",
@@ -1916,6 +2438,143 @@
           }
         },
         "required" : [ "expiresAt", "headers", "mediaId", "method", "uploadUrl" ]
+      },
+      "OpenConversationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "username" ]
+      },
+      "Conversation" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "peer" : {
+            "$ref" : "#/components/schemas/UserSummary",
+            "description" : "The other participant"
+          },
+          "folder" : {
+            "type" : "string",
+            "description" : "Where the conversation is filed for you",
+            "enum" : [ "INBOX", "REQUESTS" ]
+          },
+          "lastMessage" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Message"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "null until the first message"
+          },
+          "unreadCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Messages from the peer you have not read"
+          },
+          "peerLastReadMessageId" : {
+            "type" : [ "string", "null" ],
+            "description" : "The newest message the peer has read; null until they read one, and while the conversation is still in the peer's requests"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Time of the last message, or of creation while empty"
+          }
+        },
+        "required" : [ "folder", "id", "lastMessage", "peer", "peerLastReadMessageId", "unreadCount", "updatedAt" ]
+      },
+      "Message" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "conversationId" : {
+            "type" : "string"
+          },
+          "senderId" : {
+            "type" : "string"
+          },
+          "clientMessageId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The sender's idempotency key"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "TEXT", "POST_SHARE" ]
+          },
+          "text" : {
+            "type" : [ "string", "null" ],
+            "description" : "TEXT only: plain text, trimmed, line breaks kept; never markup"
+          },
+          "post" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SharedPost"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "POST_SHARE only; null when the post was deleted or is not published"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "clientMessageId", "conversationId", "createdAt", "id", "kind", "post", "senderId", "text" ]
+      },
+      "SharedPost" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "author" : {
+            "$ref" : "#/components/schemas/UserSummary"
+          },
+          "thumbnailUrl" : {
+            "type" : [ "string", "null" ],
+            "description" : "The first image, tile sized"
+          },
+          "caption" : {
+            "type" : [ "string", "null" ],
+            "description" : "null when the post has no caption"
+          }
+        },
+        "required" : [ "author", "caption", "id", "thumbnailUrl" ]
+      },
+      "MarkReadRequest" : {
+        "type" : "object",
+        "properties" : {
+          "messageId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "messageId" ]
+      },
+      "SendMessageRequest" : {
+        "type" : "object",
+        "properties" : {
+          "clientMessageId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Generated by the client per message; a retry reuses it"
+          },
+          "text" : {
+            "type" : [ "string", "null" ],
+            "description" : "1 to 1000 characters after trimming; exactly one of text and postId"
+          },
+          "postId" : {
+            "type" : [ "string", "null" ],
+            "description" : "A published post to share; exactly one of text and postId"
+          }
+        },
+        "required" : [ "clientMessageId" ]
       },
       "SignupRequest" : {
         "type" : "object",
@@ -2157,6 +2816,22 @@
         },
         "required" : [ "avatarUrl", "email", "id", "username" ]
       },
+      "UnreadCounts" : {
+        "type" : "object",
+        "properties" : {
+          "inbox" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Inbox conversations with unread messages"
+          },
+          "requests" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Requests with unread messages"
+          }
+        },
+        "required" : [ "inbox", "requests" ]
+      },
       "HealthComponents" : {
         "type" : "object",
         "properties" : {
@@ -2194,6 +2869,38 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/Post"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ],
+            "description" : "null on the last page"
+          }
+        },
+        "required" : [ "items", "nextCursor" ]
+      },
+      "ConversationPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Conversation"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ],
+            "description" : "null on the last page"
+          }
+        },
+        "required" : [ "items", "nextCursor" ]
+      },
+      "MessagePage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Message"
             }
           },
           "nextCursor" : {

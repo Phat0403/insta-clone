@@ -167,6 +167,15 @@ app:
       upload-user:
         limit: 60
         window: 1h
+      message-user:
+        limit: 30
+        window: 60s
+  realtime:
+    ticket-ttl: 30s
+    heartbeat-interval: 25s
+    idle-timeout: 75s
+    send-buffer-frames: 256
+    max-inbound-frame-bytes: 4096
   media:
     # Required in deployed environments: the image CDN origin, e.g. https://img.<domain>.
     public-base-url: ${MEDIA_PUBLIC_BASE_URL:}

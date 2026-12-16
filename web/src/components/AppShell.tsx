@@ -11,13 +11,15 @@ import {
   SquarePlus,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
 import { InertButton } from "@/components/InertButton";
 import { MoreMenu } from "@/components/MoreMenu";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Wordmark } from "@/components/Wordmark";
+import { useUnreadCounts } from "@/features/messages/messagesApi";
+import { useRealtime } from "@/features/messages/realtime";
 import { useProfile } from "@/features/profile/profileApi";
 import { UserSearchBox } from "@/features/search/UserSearchBox";
 import { cn } from "@/lib/utils";
@@ -71,9 +73,59 @@ function ProfileIcon({
   );
 }
 
+/**
+ * The Messages link with Instagram's red count of chats with unread messages (requests excluded).
+ * The count is announced as the link's description, so its name stays "Messages".
+ */
+function MessagesLink({
+  unread,
+  active,
+  className,
+  iconClassName,
+  children,
+}: {
+  unread: number;
+  active: boolean;
+  className: string;
+  iconClassName: string;
+  children?: ReactNode;
+}) {
+  const descriptionId = useId();
+  return (
+    <Link
+      to="/direct/inbox"
+      aria-label="Messages"
+      aria-current={active ? "page" : undefined}
+      aria-describedby={unread > 0 ? descriptionId : undefined}
+      className={className}
+    >
+      <span className="relative shrink-0">
+        <Send className={iconClassName} strokeWidth={strokeFor(active)} />
+        {unread > 0 && (
+          <span
+            aria-hidden="true"
+            data-testid="messages-badge"
+            className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-[#ff3040] px-1 text-[11px] font-semibold leading-none text-white"
+          >
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </span>
+      {unread > 0 && (
+        <span id={descriptionId} className="sr-only">
+          {unread === 1 ? "1 unread chat" : `${unread} unread chats`}
+        </span>
+      )}
+      {children}
+    </Link>
+  );
+}
+
 export function AppShell() {
   const { state } = useAuth();
   const username = state.user?.username ?? "";
+  useRealtime();
+  const unreadChats = useUnreadCounts().data?.inbox ?? 0;
   // Shares the cached profile with the profile page, the feed's side column and edit profile, so an
   // avatar change shows here at once.
   const avatarUrl = useProfile(username).data?.avatarUrl ?? null;
@@ -81,6 +133,11 @@ export function AppShell() {
   // The panel belongs to the page it was opened on: any navigation closes it.
   const [searchOpenedAt, setSearchOpenedAt] = useState<string | null>(null);
   const searchOpen = searchOpenedAt === location.key;
+  const onDirect = location.pathname.startsWith("/direct");
+  // A phone shows an open thread full screen, without the app's bars.
+  const inThread = location.pathname.startsWith("/direct/t/");
+  // Like Instagram, the sidebar collapses to the icon rail while searching and in Messages.
+  const narrow = searchOpen || onDirect;
   const searchButton = useRef<HTMLButtonElement>(null);
   const searchPanel = useRef<HTMLElement>(null);
 
@@ -108,8 +165,8 @@ export function AppShell() {
     };
   }, [searchOpen]);
 
-  // Labels show next to the icons only in the wide sidebar, which collapses while searching.
-  const label = searchOpen ? "sr-only" : "sr-only xl:not-sr-only";
+  // Labels show next to the icons only in the wide sidebar.
+  const label = narrow ? "sr-only" : "sr-only xl:not-sr-only";
 
   function navLink(to: string, text: string, icon: (active: boolean) => ReactNode) {
     return (
@@ -143,7 +200,7 @@ export function AppShell() {
         aria-label="Main"
         className={cn(
           "fixed inset-y-0 left-0 z-50 hidden flex-col overflow-y-auto overflow-x-hidden border-r bg-background px-3 pb-5 pt-2 transition-[width] duration-300 md:flex",
-          searchOpen ? "w-[72px]" : "w-[72px] xl:w-[244px]",
+          narrow ? "w-[72px]" : "w-[72px] xl:w-[244px]",
         )}
       >
         <Link
@@ -151,11 +208,11 @@ export function AppShell() {
           aria-label="Instaclone"
           className={cn(
             "mb-[19px] flex h-[73px] items-center px-3 pt-[25px]",
-            !searchOpen && "xl:pb-4 xl:pt-[37px]",
+            !narrow && "xl:pb-4 xl:pt-[37px]",
           )}
         >
-          <LogoGlyph className={cn("h-6 w-6 shrink-0", !searchOpen && "xl:hidden")} />
-          <Wordmark className={cn("hidden text-[29px]", !searchOpen && "xl:block")} />
+          <LogoGlyph className={cn("h-6 w-6 shrink-0", !narrow && "xl:hidden")} />
+          <Wordmark className={cn("hidden text-[29px]", !narrow && "xl:block")} />
         </Link>
         <div className="flex flex-1 flex-col gap-1">
           {navLink("/", "Home", (active) => (
@@ -173,7 +230,16 @@ export function AppShell() {
           </button>
           {inertItem(Compass, "Explore")}
           {inertItem(Clapperboard, "Reels")}
-          {inertItem(Send, "Messages")}
+          <MessagesLink
+            unread={unreadChats}
+            active={onDirect && !searchOpen}
+            className={cn(ITEM, onDirect && !searchOpen && "font-bold")}
+            iconClassName={ICON}
+          >
+            <span aria-hidden="true" className={cn(label, "truncate")}>
+              Messages
+            </span>
+          </MessagesLink>
           {inertItem(Heart, "Notifications")}
           {navLink("/create", "Create", (active) => (
             <SquarePlus className={ICON} strokeWidth={strokeFor(active)} />
@@ -208,7 +274,12 @@ export function AppShell() {
         </section>
       )}
 
-      <header className="sticky top-0 z-40 flex h-[60px] items-center gap-1 border-b bg-background pl-4 pr-2 md:hidden">
+      <header
+        className={cn(
+          "sticky top-0 z-40 flex h-[60px] items-center gap-1 border-b bg-background pl-4 pr-2 md:hidden",
+          onDirect && "hidden",
+        )}
+      >
         <Link to="/" aria-label="Instaclone" className="mr-auto shrink-0 pt-1">
           <Wordmark className="text-[28px]" />
         </Link>
@@ -216,6 +287,7 @@ export function AppShell() {
         <InertButton aria-label="Notifications" className="p-2">
           <Heart className="h-6 w-6" />
         </InertButton>
+        <MessagesLink unread={unreadChats} active={false} className="p-2" iconClassName="h-6 w-6" />
         <MoreMenu placement="down" triggerClassName="p-2">
           {(open) => (
             <>
@@ -226,13 +298,22 @@ export function AppShell() {
         </MoreMenu>
       </header>
 
-      <main className="pb-[calc(3rem+env(safe-area-inset-bottom))] md:ml-[72px] md:pb-0 xl:ml-[244px]">
+      <main
+        className={cn(
+          "md:ml-[72px] md:pb-0",
+          !inThread && "pb-[calc(3rem+env(safe-area-inset-bottom))]",
+          !onDirect && "xl:ml-[244px]",
+        )}
+      >
         <Outlet />
       </main>
 
       <nav
         aria-label="Main mobile"
-        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden",
+          inThread && "hidden",
+        )}
       >
         <div className="grid h-12 grid-cols-5">
           <NavLink to="/" end aria-label="Home" className={TAB}>

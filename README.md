@@ -24,13 +24,16 @@ Postgres when missing; posts by accounts with 10,000+ followers are merged in at
 instead of fanned out: [`docs/architecture/feed.md`](docs/architecture/feed.md). Like counts
 are buffered in Valkey and applied every 5 seconds:
 [`docs/architecture/counters.md`](docs/architecture/counters.md#like-counts-buffered).
+Direct messages (1-to-1, with message requests, read receipts and shared posts) arrive in real
+time over a WebSocket, fanned out across API instances through Valkey pub/sub:
+[`docs/architecture/messages.md`](docs/architecture/messages.md).
 
 The web app follows Instagram's layout: a sidebar on wide screens, an icon rail on tablets, top
 and bottom bars on phones, light and dark appearance (More → Switch appearance), and
 double-tap to like. Instagram features this app does not have yet are shown as inert controls
 (they do nothing, show "Coming soon" on hover and are announced as unavailable): Explore, Reels,
-Messages, Notifications, stories, Share, Save, the Saved and Tagged profile tabs, highlights,
-View archive, Message, account switching, "Forgot password?", "Continue with Google" until Google
+Notifications, stories, Save, the Saved and Tagged profile tabs, highlights, View archive, audio
+and video calls, account switching, "Forgot password?", "Continue with Google" until Google
 sign-in is configured (see below), the app store badges, footer links, and the emoji, location
 and accessibility options when creating a post.
 

@@ -7,12 +7,12 @@ import {
   Heart,
   MessageCircle,
   MoreHorizontal,
-  Send,
 } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { InertButton } from "@/components/InertButton";
 import { UserAvatar } from "@/components/UserAvatar";
+import { SharePostButton } from "@/features/messages/SharePost";
 import { timeAgo } from "@/lib/timeAgo";
 import { cn } from "@/lib/utils";
 import { carouselAspectRatio } from "@/media/imageSizing";
@@ -42,13 +42,11 @@ export function PostAuthorHeader({ post }: { post: Post }) {
 export const ACTION_ICON = "h-6 w-6";
 export const ACTION_BUTTON = "p-2 hover:opacity-50";
 
-/** Share and Save: inert until the features exist. */
-export function InertPostActions() {
+/** Share (sends the post in a message) and Save (inert until saving exists). */
+export function ShareAndSaveActions({ post }: { post: Post }) {
   return (
     <>
-      <InertButton aria-label="Share" className={ACTION_BUTTON}>
-        <Send className={ACTION_ICON} />
-      </InertButton>
+      <SharePostButton postId={post.id} className={ACTION_BUTTON} iconClassName={ACTION_ICON} />
       <span className="flex-1" />
       <InertButton aria-label="Save" className={ACTION_BUTTON}>
         <Bookmark className={ACTION_ICON} />
@@ -95,7 +93,7 @@ export function PostCard({ post }: { post: Post }) {
           <Link to={postUrl} aria-label="Comment" className={ACTION_BUTTON}>
             <MessageCircle className={cn(ACTION_ICON, "-scale-x-100")} />
           </Link>
-          <InertPostActions />
+          <ShareAndSaveActions post={post} />
         </div>
         <LikeError setLiked={setLiked} />
         <LikeCount post={post} className="mt-1" />

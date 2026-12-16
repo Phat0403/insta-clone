@@ -175,7 +175,7 @@ public class PostService {
     }
 
     /** Tiles are about a third of a 935 px wide grid; 640 covers them at pixel density 2. */
-    static final int GRID_TILE_WIDTH = 640;
+    public static final int GRID_TILE_WIDTH = 640;
 
     private record Ownership(long authorId, String status) {
     }
