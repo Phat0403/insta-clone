@@ -6,6 +6,11 @@
 # Runtime secrets are the Secret Manager ids listed in the metadata key "runtime-secrets" (the
 # secrets labeled runtime-env=true); each becomes an upper-snake-case variable without the
 # environment prefix (demo-db-password -> DB_PASSWORD), so Terraform alone adds runtime secrets.
+# Those in "optional-runtime-secrets" (values the owner adds by hand, e.g. the Grafana Cloud
+# credentials) are skipped while they have no readable version.
+# Telemetry (docs/observability.md): with the overlay compose.prod.otel.yaml in the bundle and all
+# of GRAFANA_OTLP_ENDPOINT, GRAFANA_INSTANCE_ID, GRAFANA_OTLP_TOKEN present, profile "otel" starts
+# the collector and api/worker export to it (APP_TELEMETRY_EXPORT_ENABLED=true); otherwise neither.
 # Prints variable names only, never values.
 #
 # Usage: render-env.sh <bundle-dir> <sha>
@@ -37,6 +42,8 @@ db_name=$(attribute db-name)
 db_user=$(attribute db-user)
 app_env=$(attribute app-env)
 runtime_secrets=$(attribute runtime-secrets)
+# Absent (HTTP 404) on VMs created before the key existed.
+optional_secrets=$(attribute optional-runtime-secrets 2>/dev/null || true)
 
 secret() { gcloud secrets versions access latest --project="$project" --secret="$1"; }
 
@@ -47,6 +54,12 @@ quoted() {
     *"'"* | *$'\n'*) echo "render-env: value of $name contains a quote or newline" >&2; return 1 ;;
   esac
   printf "%s='%s'\n" "$name" "$value"
+}
+
+# demo-grafana-otlp-token -> GRAFANA_OTLP_TOKEN
+variable_name() {
+  local name=${1#"$prefix"}
+  printf '%s' "$name" | tr '[:lower:]-' '[:upper:]_'
 }
 
 case $db_mode in
@@ -64,6 +77,28 @@ compose_file=$bundle/compose.prod.yaml
 for overlay in $(find "$bundle" -maxdepth 1 -name 'compose.prod.*.yaml' | sort); do
   compose_file=$compose_file:$overlay
 done
+
+# Optional secrets, read before the file is written: the profiles depend on them.
+optional_lines=
+declare -A optional_present=()
+for id in $optional_secrets; do
+  name=$(variable_name "$id")
+  if value=$(secret "$id" 2>/dev/null); then
+    optional_lines+=$(quoted "$name" "$value")$'\n'
+    optional_present[$name]=1
+  else
+    echo "render-env: optional secret $id has no readable version; $name not set" >&2
+  fi
+done
+
+telemetry=false
+if [ -f "$bundle/compose.prod.otel.yaml" ] && [ -n "${optional_present[GRAFANA_OTLP_ENDPOINT]:-}" ] &&
+  [ -n "${optional_present[GRAFANA_INSTANCE_ID]:-}" ] && [ -n "${optional_present[GRAFANA_OTLP_TOKEN]:-}" ]; then
+  telemetry=true
+  profiles=${profiles:+$profiles,}otel
+else
+  echo "render-env: telemetry export off (needs compose.prod.otel.yaml and the Grafana Cloud secrets)" >&2
+fi
 
 umask 077
 install -d -m 700 "$INSTA_HOME/certs"
@@ -95,16 +130,18 @@ trap 'rm -f "$tmp"' EXIT
       echo "VALKEY_MAXMEMORY=128mb"
       echo "POSTGRES_MEM_LIMIT=384m"
       echo "CADDY_MEM_LIMIT=48m"
+      echo "OTEL_COLLECTOR_MEM_LIMIT=128m"
       ;;
   esac
+  echo "APP_TELEMETRY_EXPORT_ENABLED=$telemetry"
   # Non-secret application settings from Terraform (APP_STORAGE_*, MEDIA_PUBLIC_BASE_URL, ...).
   printf '%s\n' "$app_env"
   for id in $runtime_secrets; do
-    name=${id#"$prefix"}
-    name=$(printf '%s' "$name" | tr '[:lower:]-' '[:upper:]_')
+    name=$(variable_name "$id")
     value=$(secret "$id")
     quoted "$name" "$value"
   done
+  printf '%s' "$optional_lines"
 } > "$tmp"
 
 chmod 600 "$tmp"

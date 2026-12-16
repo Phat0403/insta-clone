@@ -55,21 +55,79 @@ management:
       enabled: false
     redis:
       enabled: false
+  # Telemetry (docs/observability.md): spans and metrics over OTLP to the collector when
+  # app.telemetry.export-enabled; logs go to stdout (JSON in the cloud) and the collector reads them.
   tracing:
     sampling:
-      # Spans are created and propagated (e.g. into jobs); exporting them arrives with the observability change.
-      probability: 1.0
+      # Parent-based: an incoming traceparent keeps its sampled flag; new traces use this ratio.
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    propagation:
+      type: w3c
+    export:
+      otlp:
+        enabled: ${app.telemetry.export-enabled}
+  opentelemetry:
+    otlp:
+      # Base URL: /v1/traces and /v1/metrics are appended.
+      endpoint: ${app.telemetry.otlp-endpoint}
+    resource-attributes:
+      # service.name is spring.application.name.
+      service.version: ${app.telemetry.service-version}
+      deployment.environment.name: ${app.telemetry.environment}
+  otlp:
+    metrics:
+      export:
+        enabled: ${app.telemetry.export-enabled}
+        step: 30s
+        # Durations in seconds: http.server.requests arrives as http_server_requests_seconds_*.
+        base-time-unit: seconds
+  logging:
+    export:
+      otlp:
+        enabled: false
+  observations:
+    enable:
+      # Several spans per request about filter chains; the request span and its status say enough.
+      spring.security: false
   metrics:
     distribution:
+      # Only these meters publish histogram buckets (each bucket is a series in the metrics store).
       # Feed latency is what the load tests compare across feed strategies.
       percentiles-histogram:
+        http.server.requests: true
         feed.read: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s
+
+# JDBC spans: connection use and statements with their SQL (placeholders, never the bound values).
+jdbc:
+  includes: connection, query
+  datasource-proxy:
+    include-parameter-values: false
+
+logging:
+  structured:
+    format:
+      # Plain text locally; LOG_FORMAT=json switches to the one-line JSON of the cloud profile.
+      console: ${app.telemetry.log-formats.${LOG_FORMAT:text}}
 
 springdoc:
   packages-to-scan: dev.instaclone
   paths-to-match: /api/v1/**
 
 app:
+  telemetry:
+    # Local runs export nothing unless asked (docs/observability.md#local-view).
+    export-enabled: ${APP_TELEMETRY_EXPORT_ENABLED:false}
+    otlp-endpoint: ${APP_TELEMETRY_OTLP_ENDPOINT:http://localhost:4318}
+    # The build revision (Maven property revision.sha: the short commit SHA in CI, "dev" otherwise).
+    service-version: "@revision.sha@"
+    environment: local
+    log-formats:
+      text: ""
+      json: dev.instaclone.common.telemetry.JsonLogFormatter
   likes:
     # true: like-count changes go through a Valkey buffer the worker applies every 5 s.
     # false (rollback): posts.like_count is updated in the like transaction.

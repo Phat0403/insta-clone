@@ -124,6 +124,13 @@ one the button is inert and the API answers `POST /api/v1/auth/google` with 404.
 
 See [`docs/architecture/auth.md`](docs/architecture/auth.md#sign-in-with-google) for how it works.
 
+### Telemetry (optional)
+
+Local runs export no telemetry. To see traces and metrics locally, start Grafana with
+`docker compose -f deploy/compose.dev.yaml --profile observability up -d lgtm` and run the api or
+worker with `APP_TELEMETRY_EXPORT_ENABLED=true`; `LOG_FORMAT=json` switches to the cloud log
+format. Deployed environments export to Grafana Cloud: [`docs/observability.md`](docs/observability.md).
+
 ## Tests
 
 Backend unit and integration tests (integration tests start real containers, so Docker must run):

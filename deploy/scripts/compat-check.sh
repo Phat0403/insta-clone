@@ -36,6 +36,7 @@ app_env=(
   -e APP_STORAGE_ENDPOINT=http://storage.invalid -e APP_STORAGE_BUCKET=media -e APP_STORAGE_UPLOADS_BUCKET=uploads
   -e MEDIA_PUBLIC_BASE_URL=https://img.invalid -e APP_WEB_ALLOWED_ORIGINS=https://web.invalid
   -e AUTH_JWT_SECRET=compat-check-throwaway-signing-key-0123456789
+  -e ENVIRONMENT=compat -e APP_TELEMETRY_EXPORT_ENABLED=false
 )
 
 for image in "$new_image" "$current_image"; do

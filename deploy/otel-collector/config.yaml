@@ -1,0 +1,202 @@
+# OpenTelemetry Collector on an environment VM (docs/observability.md), started by the overlay
+# compose.prod.otel.yaml. Receives OTLP traces and metrics from api and worker on the compose
+# network, tails every container's JSON log file, scrapes Valkey, and exports everything to Grafana
+# Cloud. Swapping the backend means editing only the otlp_http exporter (and its credentials).
+#
+# Environment: ENVIRONMENT (e.g. demo), GRAFANA_OTLP_ENDPOINT (e.g.
+# https://otlp-gateway-prod-ap-southeast-1.grafana.net/otlp), GRAFANA_INSTANCE_ID, GRAFANA_OTLP_TOKEN.
+
+extensions:
+  # GET :13133 -> 200 while the pipelines run (not published; see docs/observability.md).
+  health_check:
+    endpoint: 0.0.0.0:13133
+  basic_auth/grafana:
+    client_auth:
+      username: ${env:GRAFANA_INSTANCE_ID}
+      password: ${env:GRAFANA_OTLP_TOKEN}
+  # Read positions in the container log files survive collector restarts (no gaps, no repeats).
+  file_storage:
+    directory: /var/lib/otelcol/file_storage
+    create_directory: true
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Docker json-file logs: one JSON envelope per line,
+  #   {"log":"<line>\n","stream":"stdout","attrs":{"com.docker.compose.service":"api"},"time":"..."}
+  # (the overlay adds the compose service label to every container's log options). api and worker
+  # lines are themselves JSON (JsonLogFormatter), Caddy's access log too.
+  file_log/containers:
+    include: [/var/lib/docker/containers/*/*-json.log]
+    include_file_path: true
+    include_file_name: false
+    # First start: only new lines. Later starts resume from the stored position.
+    start_at: end
+    storage: file_storage
+    operators:
+      - type: json_parser
+        id: docker
+        timestamp:
+          parse_from: attributes.time
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+      # json-file splits lines longer than 16 KiB; only the last part ends with a newline.
+      - type: recombine
+        combine_field: attributes.log
+        combine_with: ""
+        is_last_entry: attributes.log endsWith "\n"
+        source_identifier: attributes["log.file.path"]
+        max_log_size: 1MiB
+      # Only this stack's containers, and not the collector's own output (no feedback loop).
+      - type: filter
+        expr: >-
+          attributes.attrs == nil or attributes.attrs["com.docker.compose.service"] == nil
+          or attributes.attrs["com.docker.compose.service"] == "otel-collector"
+      - type: move
+        from: attributes.attrs["com.docker.compose.service"]
+        to: resource["service.name"]
+      - type: move
+        from: attributes.stream
+        to: attributes["log.iostream"]
+      - type: regex_parser
+        parse_from: attributes.log
+        regex: '^(?P<line>[\s\S]*?)\r?\n?$'
+      - type: move
+        from: attributes.line
+        to: body
+      - type: remove
+        field: attributes.log
+      - type: remove
+        field: attributes.attrs
+      - type: remove
+        field: attributes.time
+      - type: remove
+        field: attributes["log.file.path"]
+      # JSON lines (api, worker, Caddy): fields become attributes.
+      - type: json_parser
+        id: app
+        if: body matches "^\\{"
+        parse_from: body
+        parse_to: attributes
+        on_error: send_quiet
+        severity:
+          parse_from: attributes.level
+      - type: trace_parser
+        if: attributes.trace_id != nil
+        trace_id:
+          parse_from: attributes.trace_id
+        span_id:
+          parse_from: attributes.span_id
+      - type: remove
+        if: attributes.trace_id != nil
+        field: attributes.trace_id
+      - type: remove
+        if: attributes.span_id != nil
+        field: attributes.span_id
+      - type: move
+        if: attributes["service.version"] != nil
+        from: attributes["service.version"]
+        to: resource["service.version"]
+      - type: remove
+        if: attributes["service.name"] != nil
+        field: attributes["service.name"]
+      # Level and time are now the record's severity and timestamp (time from Docker).
+      - type: remove
+        if: attributes.level != nil
+        field: attributes.level
+      - type: remove
+        if: attributes.timestamp != nil
+        field: attributes.timestamp
+      - type: remove
+        if: attributes.ts != nil
+        field: attributes.ts
+      # The message is the body: "message" for api/worker, "msg" for Caddy.
+      - type: move
+        if: attributes.message != nil
+        from: attributes.message
+        to: body
+      - type: move
+        if: attributes.msg != nil
+        from: attributes.msg
+        to: body
+
+  # Valkey INFO (used_memory and friends) for the feed dashboard.
+  redis/valkey:
+    endpoint: valkey:6379
+    collection_interval: 30s
+
+processors:
+  # Refuses data above ~80 % of the container memory limit instead of growing until killed.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  resource/environment:
+    attributes:
+      - key: deployment.environment.name
+        value: ${env:ENVIRONMENT}
+        action: upsert
+  # Credentials never leave the VM: header attributes and anything named like a secret are dropped.
+  attributes/scrub:
+    actions:
+      - key: http.request.header.authorization
+        action: delete
+      - key: http.request.header.cookie
+        action: delete
+      - key: http.response.header.set-cookie
+        action: delete
+      - pattern: (?i)(password|passwd|secret|token|authorization|cookie)
+        action: delete
+  # Bearer tokens and JWTs inside any remaining attribute value are masked.
+  redaction:
+    allow_all_keys: true
+    blocked_values:
+      - (?i)bearer\s+[a-z0-9._~+/=-]+
+      - eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+
+    summary: silent
+
+exporters:
+  otlp_http/grafana:
+    endpoint: ${env:GRAFANA_OTLP_ENDPOINT}
+    auth:
+      authenticator: basic_auth/grafana
+    # Bounded: while Grafana Cloud is unreachable at most 32 MiB wait in memory; new data is
+    # dropped while the queue is full, and a batch after 5 minutes of retries. Batches are formed
+    # after the queue (exporter-level batching).
+    sending_queue:
+      enabled: true
+      sizer: bytes
+      queue_size: 33554432
+      num_consumers: 2
+      batch:
+        enabled: true
+        flush_timeout: 1s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 5m
+
+service:
+  extensions: [health_check, basic_auth/grafana, file_storage]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/environment, attributes/scrub, redaction]
+      exporters: [otlp_http/grafana]
+    metrics:
+      receivers: [otlp, redis/valkey]
+      processors: [memory_limiter, resource/environment, attributes/scrub]
+      exporters: [otlp_http/grafana]
+    logs:
+      receivers: [otlp, file_log/containers]
+      processors: [memory_limiter, resource/environment, attributes/scrub, redaction]
+      exporters: [otlp_http/grafana]
+  telemetry:
+    logs:
+      level: info

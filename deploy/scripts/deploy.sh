@@ -33,13 +33,22 @@ activate() {
   gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "https://${registry%%/*}" >/dev/null
 }
 
-# Pulls the release's images and starts Caddy, Valkey and (economy mode) Postgres.
+# Whether profile $1 is active in /opt/insta/.env (COMPOSE_PROFILES is comma-separated).
+has_profile() {
+  [[ ,$(sed -n 's/^COMPOSE_PROFILES=//p' "$INSTA_HOME/.env"), == *,"$1",* ]]
+}
+
+# Pulls the release's images and starts Caddy, Valkey, (economy mode) Postgres and (profile otel)
+# the telemetry collector. A collector that does not start is logged, never a failed release.
 start_infra() {
   local services=(caddy valkey)
-  if [ "$(sed -n 's/^COMPOSE_PROFILES=//p' "$INSTA_HOME/.env")" = local-db ]; then
+  if has_profile local-db; then
     services+=(postgres)
   fi
-  compose pull --quiet && compose up -d --wait --wait-timeout "$WAIT_TIMEOUT" "${services[@]}"
+  compose pull --quiet && compose up -d --wait --wait-timeout "$WAIT_TIMEOUT" "${services[@]}" || return 1
+  if has_profile otel; then
+    compose up -d otel-collector || log "telemetry collector did not start; continuing without telemetry"
+  fi
 }
 
 # Worker first: it must handle the job types the new api starts creating.

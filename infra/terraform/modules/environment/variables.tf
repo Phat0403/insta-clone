@@ -56,6 +56,17 @@ variable "google_client_id" {
   default     = ""
 }
 
+variable "tracing_sampling_probability" {
+  description = "Share of new traces the api and worker record (TRACING_SAMPLING_PROBABILITY); requests that carry a sampling decision keep it. Lower it for load tests (docs/observability.md#sampling)."
+  type        = number
+  default     = 1.0
+
+  validation {
+    condition     = var.tracing_sampling_probability >= 0 && var.tracing_sampling_probability <= 1
+    error_message = "tracing_sampling_probability must be between 0 and 1."
+  }
+}
+
 variable "machine_type" {
   description = "VM machine type; null picks the cost mode default (e2-medium standard, e2-small economy)."
   type        = string

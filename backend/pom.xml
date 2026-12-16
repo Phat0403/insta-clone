@@ -32,6 +32,7 @@
         <tsid-creator.version>5.2.6</tsid-creator.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <datasource-proxy.version>1.11.1</datasource-proxy.version>
+        <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
         <awssdk.version>2.60.4</awssdk.version>
         <vips-ffm.version>1.11.2</vips-ffm.version>
     </properties>
@@ -76,6 +77,11 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.ttddyy.observation</groupId>
+                <artifactId>datasource-micrometer-spring-boot</artifactId>
+                <version>${datasource-micrometer.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

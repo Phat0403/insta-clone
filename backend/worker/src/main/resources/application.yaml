@@ -27,10 +27,38 @@ management:
         # jobs: dead-job list and requeue; mediabackfill: process pre-pipeline images; metrics: gauges.
         # This port is never routed publicly.
         include: health, info, jobs, mediabackfill, metrics
+  # Telemetry: as in the api's application.yaml (docs/observability.md).
   tracing:
     sampling:
-      # Spans are created and propagated; exporting them arrives with the observability change.
-      probability: 1.0
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    propagation:
+      type: w3c
+    export:
+      otlp:
+        enabled: ${app.telemetry.export-enabled}
+  opentelemetry:
+    otlp:
+      endpoint: ${app.telemetry.otlp-endpoint}
+    resource-attributes:
+      service.version: ${app.telemetry.service-version}
+      deployment.environment.name: ${app.telemetry.environment}
+  otlp:
+    metrics:
+      export:
+        enabled: ${app.telemetry.export-enabled}
+        step: 30s
+        base-time-unit: seconds
+  logging:
+    export:
+      otlp:
+        enabled: false
+  metrics:
+    distribution:
+      # Dashboards show their percentiles (posts.upload_to_visible and feed.publish_to_timeline
+      # publish a histogram in code).
+      percentiles-histogram:
+        media.process: true
+        feed.fanout: true
   endpoint:
     health:
       probes:
@@ -45,7 +73,25 @@ management:
     redis:
       enabled: false
 
+jdbc:
+  includes: connection, query
+  datasource-proxy:
+    include-parameter-values: false
+
+logging:
+  structured:
+    format:
+      console: ${app.telemetry.log-formats.${LOG_FORMAT:text}}
+
 app:
+  telemetry:
+    export-enabled: ${APP_TELEMETRY_EXPORT_ENABLED:false}
+    otlp-endpoint: ${APP_TELEMETRY_OTLP_ENDPOINT:http://localhost:4318}
+    service-version: "@revision.sha@"
+    environment: local
+    log-formats:
+      text: ""
+      json: dev.instaclone.common.telemetry.JsonLogFormatter
   health:
     check-timeout: 3s
   jobs:

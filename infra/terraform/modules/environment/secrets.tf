@@ -1,14 +1,23 @@
 # Secret Manager secrets "<env>-<name>". runtime-env=true marks those the deploy scripts inject
 # into containers as environment variables; the TLS pair is mounted into Caddy instead.
 # Generated values end up in Terraform state (private, versioned, owner-only bucket).
+# optional: Terraform creates only the secret; the owner adds its value by hand
+# (`gcloud secrets versions add`), so it never enters the state, and deployments skip it until
+# then (VM metadata "optional-runtime-secrets").
 locals {
   secrets = {
-    "db-password"          = { runtime_env = true }
-    "r2-access-key-id"     = { runtime_env = true }
-    "r2-secret-access-key" = { runtime_env = true }
-    "auth-jwt-secret"      = { runtime_env = true }
-    "origin-tls-cert"      = { runtime_env = false }
-    "origin-tls-key"       = { runtime_env = false }
+    "db-password"          = { runtime_env = true, optional = false }
+    "r2-access-key-id"     = { runtime_env = true, optional = false }
+    "r2-secret-access-key" = { runtime_env = true, optional = false }
+    "auth-jwt-secret"      = { runtime_env = true, optional = false }
+    "origin-tls-cert"      = { runtime_env = false, optional = false }
+    "origin-tls-key"       = { runtime_env = false, optional = false }
+    # Grafana Cloud OTLP export for the telemetry collector (docs/observability.md): the OTLP
+    # gateway URL, the stack's instance id (basic-auth user) and an access policy token
+    # (metrics:write, logs:write, traces:write).
+    "grafana-otlp-endpoint" = { runtime_env = true, optional = true }
+    "grafana-instance-id"   = { runtime_env = true, optional = true }
+    "grafana-otlp-token"    = { runtime_env = true, optional = true }
   }
 }
 

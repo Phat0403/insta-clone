@@ -90,8 +90,8 @@ The contract:
 
 The worker runs each job in a CONSUMER span named `job <type>` (attributes `job.id`, `job.type`,
 `job.attempt`) whose parent is the stored context, so one trace covers the request, its job, and
-any job that job enqueues. Log lines carry the trace and span ids. Spans are created and
-propagated now; exporting them to Grafana arrives with the observability change.
+any job that job enqueues. Log lines carry the trace and span ids. Export to Grafana Cloud and the
+propagation contract: [observability](../observability.md#asynchronous-work-the-trace-propagation-contract).
 
 ## Metrics
 
