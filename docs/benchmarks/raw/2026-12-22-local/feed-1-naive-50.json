@@ -1,0 +1,52 @@
+[
+  {
+    "strategy": "naive",
+    "follows": 50,
+    "targetRps": 25,
+    "achievedRps": 25.1,
+    "p50": 8.585366,
+    "p95": 15.277157,
+    "p99": 17.958826,
+    "failed": 0
+  },
+  {
+    "strategy": "naive",
+    "follows": 50,
+    "targetRps": 50,
+    "achievedRps": 50,
+    "p50": 7.5199905000000005,
+    "p95": 12.414102699999999,
+    "p99": 14.58852473,
+    "failed": 0
+  },
+  {
+    "strategy": "naive",
+    "follows": 50,
+    "targetRps": 100,
+    "achievedRps": 100.1,
+    "p50": 6.310299,
+    "p95": 10.914419,
+    "p99": 14.906624,
+    "failed": 0
+  },
+  {
+    "strategy": "naive",
+    "follows": 50,
+    "targetRps": 200,
+    "achievedRps": 200.1,
+    "p50": 6.57807,
+    "p95": 11.92654,
+    "p99": 19.120362,
+    "failed": 0
+  },
+  {
+    "strategy": "naive",
+    "follows": 50,
+    "targetRps": 400,
+    "achievedRps": 400.1,
+    "p50": 9.112765,
+    "p95": 77.584902,
+    "p99": 154.730017,
+    "failed": 0
+  }
+]

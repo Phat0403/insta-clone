@@ -1,0 +1,51 @@
+# Local benchmark stack: api instances on the synthetic database, next to the dev compose stack
+# (Postgres, Valkey, MinIO). See loadtest/README.md. Never point it at a real environment.
+name: insta-bench
+
+x-api: &api
+  image: eclipse-temurin:25-jre-alpine
+  command: ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/api.jar"]
+  volumes:
+    - ../backend/api/target/api.jar:/app/api.jar:ro
+  networks: [dev]
+  cpus: 2
+  mem_limit: 1200m
+  environment: &env
+    SPRING_PROFILES_ACTIVE: local
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/insta_synthetic
+    SPRING_DATA_REDIS_HOST: valkey
+    SPRING_DATA_REDIS_PORT: "6379"
+    APP_STORAGE_ENDPOINT: http://minio:9000
+    APP_FEED_STRATEGY: ${FEED_STRATEGY:-timeline}
+    # One login per user in setup; the run is longer than the default 15 minutes.
+    APP_AUTH_ACCESS_TOKEN_TTL: 120m
+    # All load comes from one address. JSON because the rule names contain dashes.
+    SPRING_APPLICATION_JSON: >-
+      {"app":{"rate-limit":{"rules":{"login-ip":{"limit":1000000,"window":"60s"},"message-user":{"limit":1000000,"window":"60s"}}}}}
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/health"]
+    interval: 3s
+    timeout: 3s
+    retries: 40
+
+services:
+  api-a: *api
+  api-b:
+    <<: *api
+    profiles: ["chat"]
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["k6"]
+    networks: [dev]
+    cpus: 3
+    user: "0"
+    volumes:
+      - ./k6:/scripts:ro
+      - ../.datagen:/data:ro
+      - ./results:/results
+
+networks:
+  dev:
+    name: insta-clone_default
+    external: true

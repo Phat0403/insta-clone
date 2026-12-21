@@ -42,3 +42,6 @@ crash.log
 
 # Synthetic dataset manifests (datagen)
 .datagen/
+
+# Local load-test output (committed runs live in docs/benchmarks/raw/)
+loadtest/results/

@@ -1,0 +1,72 @@
+[
+  {
+    "sockets": 2000,
+    "socketsDropped": 0,
+    "duplicated": 0,
+    "targetPerSecond": 50,
+    "sentPerSecond": 50,
+    "sent": 1501,
+    "received": 1501,
+    "sendFailed": 0,
+    "deliveryP50": 9,
+    "deliveryP95": 14,
+    "deliveryP99": 18,
+    "sendP95": 14.019499
+  },
+  {
+    "sockets": 2000,
+    "socketsDropped": 0,
+    "duplicated": 0,
+    "targetPerSecond": 100,
+    "sentPerSecond": 100,
+    "sent": 3001,
+    "received": 3001,
+    "sendFailed": 0,
+    "deliveryP50": 7,
+    "deliveryP95": 14,
+    "deliveryP99": 25,
+    "sendP95": 13.741173
+  },
+  {
+    "sockets": 2000,
+    "socketsDropped": 0,
+    "duplicated": 0,
+    "targetPerSecond": 200,
+    "sentPerSecond": 200,
+    "sent": 6001,
+    "received": 6001,
+    "sendFailed": 0,
+    "deliveryP50": 8,
+    "deliveryP95": 16,
+    "deliveryP99": 40,
+    "sendP95": 16.113228
+  },
+  {
+    "sockets": 2000,
+    "socketsDropped": 0,
+    "duplicated": 0,
+    "targetPerSecond": 300,
+    "sentPerSecond": 300,
+    "sent": 9000,
+    "received": 9000,
+    "sendFailed": 0,
+    "deliveryP50": 11,
+    "deliveryP95": 42,
+    "deliveryP99": 87,
+    "sendP95": 42.12521639999997
+  },
+  {
+    "sockets": 2000,
+    "socketsDropped": 0,
+    "duplicated": 0,
+    "targetPerSecond": 400,
+    "sentPerSecond": 400,
+    "sent": 12001,
+    "received": 12001,
+    "sendFailed": 0,
+    "deliveryP50": 13,
+    "deliveryP95": 63,
+    "deliveryP99": 130,
+    "sendP95": 63.779411
+  }
+]

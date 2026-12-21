@@ -1,0 +1,52 @@
+[
+  {
+    "strategy": "timeline",
+    "follows": 2000,
+    "targetRps": 25,
+    "achievedRps": 25,
+    "p50": 12.731413,
+    "p95": 18.27412749999998,
+    "p99": 28.940740279999996,
+    "failed": 0
+  },
+  {
+    "strategy": "timeline",
+    "follows": 2000,
+    "targetRps": 50,
+    "achievedRps": 50,
+    "p50": 11.673302499999998,
+    "p95": 18.002604449999996,
+    "p99": 23.58816563,
+    "failed": 0
+  },
+  {
+    "strategy": "timeline",
+    "follows": 2000,
+    "targetRps": 100,
+    "achievedRps": 100.1,
+    "p50": 10.552395,
+    "p95": 19.886111,
+    "p99": 45.296155,
+    "failed": 0
+  },
+  {
+    "strategy": "timeline",
+    "follows": 2000,
+    "targetRps": 200,
+    "achievedRps": 200,
+    "p50": 14.549957,
+    "p95": 35.72924335,
+    "p99": 89.60975465999991,
+    "failed": 0
+  },
+  {
+    "strategy": "timeline",
+    "follows": 2000,
+    "targetRps": 400,
+    "achievedRps": 371.7,
+    "p50": 491.357332,
+    "p95": 1011.7898557999999,
+    "p99": 1369.1135282000002,
+    "failed": 0
+  }
+]
