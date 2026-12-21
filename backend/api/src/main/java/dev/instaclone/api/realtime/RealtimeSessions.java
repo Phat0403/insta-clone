@@ -39,9 +39,15 @@ public class RealtimeSessions implements MessageListener, SmartLifecycle {
 
     static final String PING = "{\"type\":\"ping\"}";
 
+    /** Never published to; see {@link #ensureListening()}. */
+    private static final ChannelTopic KEEP_LISTENING = new ChannelTopic("rt:keep-listening");
+    private static final MessageListener IGNORE = (message, pattern) -> {
+    };
+
     private final ConcurrentHashMap<Long, Set<RealtimeConnection>> byUser = new ConcurrentHashMap<>();
     /** Serializes subscribe/unsubscribe per user (striped: a user's first socket and last close never race). */
     private final ReentrantLock[] locks = new ReentrantLock[64];
+    private final ReentrantLock listeningLock = new ReentrantLock();
     private final AtomicInteger connections = new AtomicInteger();
     private final RedisConnectionFactory connectionFactory;
     private final RealtimeProperties properties;
@@ -73,6 +79,7 @@ public class RealtimeSessions implements MessageListener, SmartLifecycle {
             connections.incrementAndGet();
             if (first) {
                 try {
+                    ensureListening();
                     container.addMessageListener(this, topic(userId));
                 } catch (RuntimeException e) {
                     remove(connection);
@@ -81,6 +88,26 @@ public class RealtimeSessions implements MessageListener, SmartLifecycle {
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    /**
+     * Subscribes to a permanent channel, one thread at a time, before any user channel. The container
+     * starts listening with its first channel and stops with its last; a channel added by another
+     * thread while it is starting is recorded but never subscribed, so users connecting together
+     * (after a deployment, say) would stay connected without receiving anything.
+     */
+    private void ensureListening() {
+        if (container.isListening()) {
+            return;
+        }
+        listeningLock.lock();
+        try {
+            if (!container.isListening()) {
+                container.addMessageListener(IGNORE, KEEP_LISTENING);
+            }
+        } finally {
+            listeningLock.unlock();
         }
     }
 
@@ -168,6 +195,11 @@ public class RealtimeSessions implements MessageListener, SmartLifecycle {
         listeners.afterPropertiesSet();
         listeners.start();
         container = listeners;
+        try {
+            ensureListening();
+        } catch (RuntimeException e) {
+            log.warn("Valkey is not reachable yet; subscribing with the first socket: {}", e.toString());
+        }
         long interval = properties.heartbeatInterval().toMillis();
         heartbeat = Executors.newSingleThreadScheduledExecutor(
                 Thread.ofPlatform().daemon().name("realtime-heartbeat").factory());

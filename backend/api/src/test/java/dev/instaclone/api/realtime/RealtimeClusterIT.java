@@ -13,6 +13,12 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -80,6 +86,36 @@ class RealtimeClusterIT extends DirectMessageTestSupport {
 
             assertThat(onFirst.await("message.created").get("message").get("id").asString()).isEqualTo(messageId);
             assertThat(onSecond.await("message.created").get("message").get("id").asString()).isEqualTo(messageId);
+        }
+    }
+
+    /** Everyone reconnects at once after a deployment: nobody may end up connected but unsubscribed. */
+    @Test
+    void usersConnectingAtTheSameMomentAllReceiveEvents() throws Exception {
+        int users = 30;
+        List<TestAccount> accounts = new ArrayList<>();
+        for (int i = 0; i < users; i++) {
+            accounts.add(signup());
+        }
+        CyclicBarrier ready = new CyclicBarrier(users);
+        List<TestSocket> sockets = new ArrayList<>();
+        try (ExecutorService executor = Executors.newFixedThreadPool(users)) {
+            List<Future<TestSocket>> connecting = accounts.stream()
+                    .map(account -> executor.submit(() -> {
+                        String ticket = ticket(secondPort, account);
+                        ready.await();
+                        return TestSocket.connect(secondPort, ticket);
+                    }))
+                    .toList();
+            for (Future<TestSocket> socket : connecting) {
+                sockets.add(socket.get());
+            }
+
+            for (int i = 0; i < users; i++) {
+                RealtimeTestSupport.awaitSubscribed(redis, sockets.get(i), accounts.get(i).id());
+            }
+        } finally {
+            sockets.forEach(TestSocket::close);
         }
     }
 
