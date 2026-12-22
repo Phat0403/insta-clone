@@ -12,9 +12,11 @@ A full-stack photo sharing app in the style of Instagram: Spring Boot, React, Po
 |---|---|
 | ![Direct messages with a shared post](docs/images/messages.webp) | ![Profile with photo grid](docs/images/profile.webp) |
 
-| Post and comments | Dark mode | Phone |
-|---|---|---|
-| ![Post page](docs/images/post.webp) | ![Home feed in dark mode](docs/images/home-dark.webp) | <img src="docs/images/phone.webp" alt="Home feed on a phone" width="260"> |
+| Post and comments | Dark mode |
+|---|---|
+| ![Post page](docs/images/post.webp) | ![Home feed in dark mode](docs/images/home-dark.webp) |
+
+<p align="center"><img src="docs/images/phone.webp" alt="Home feed on a phone" width="260"></p>
 
 ## Measured results
 
