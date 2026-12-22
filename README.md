@@ -2,40 +2,85 @@
 
 [![CI](https://github.com/Phat0403/insta-clone/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Phat0403/insta-clone/actions/workflows/ci.yml)
 
-An Instagram-style photo sharing app built as a full-stack portfolio project: Java 25 / Spring Boot
-backend, React web app, PostgreSQL, Valkey and S3-compatible storage. Planning lives in
-[`openspec/`](openspec/) (one change per feature) and work is tracked in GitHub issues.
+A full-stack photo sharing app in the style of Instagram: Spring Boot, React, PostgreSQL and Valkey
+(Redis-compatible), with a precomputed home feed and real-time chat, load-tested on 100,000 users and
+20 million follows.
 
-Current state: accounts, profiles, follows, avatars, photo posts, likes, comments and a home
-feed. You can sign up, log in and out, find people with the search box, follow them and see
-their posts on `/`, edit your name, bio and photo at `/accounts/edit`, publish posts of up to 10
-photos at `/create`, view, like and comment on them at `/p/<id>`, browse the grid on `/<username>`, and delete your own
-(images upload straight to object storage, see
-[`docs/architecture/media.md`](docs/architecture/media.md)); the system status page is at `/status`. See [`docs/architecture.md`](docs/architecture.md) for the
-module layout and conventions and [`docs/architecture/auth.md`](docs/architecture/auth.md) for
-how sessions work. A synthetic dataset (100,000 users, 20 million follows, 1 million posts with
-real CC0 photos) can be generated for performance work: see
-[`docs/benchmarks/dataset.md`](docs/benchmarks/dataset.md). Background work runs through a
-transactional job queue in Postgres: [`docs/architecture/job-queue.md`](docs/architecture/job-queue.md).
-Post photos are processed in the background (type check, metadata stripping, WebP sizes,
-blurhash) before others see them: [`docs/architecture/media.md`](docs/architecture/media.md).
-The home feed reads precomputed per-user timelines from Valkey (fan-out on write), rebuilt from
-Postgres when missing; posts by accounts with 10,000+ followers are merged in at read time
-instead of fanned out: [`docs/architecture/feed.md`](docs/architecture/feed.md). Like counts
-are buffered in Valkey and applied every 5 seconds:
-[`docs/architecture/counters.md`](docs/architecture/counters.md#like-counts-buffered).
-Direct messages (1-to-1, with message requests, read receipts and shared posts) arrive in real
-time over a WebSocket, fanned out across API instances through Valkey pub/sub:
-[`docs/architecture/messages.md`](docs/architecture/messages.md).
+![Home feed](docs/images/home.webp)
 
-The web app follows Instagram's layout: a sidebar on wide screens, an icon rail on tablets, top
-and bottom bars on phones, light and dark appearance (More → Switch appearance), and
-double-tap to like. Instagram features this app does not have yet are shown as inert controls
-(they do nothing, show "Coming soon" on hover and are announced as unavailable): Explore, Reels,
-Notifications, stories, Save, the Saved and Tagged profile tabs, highlights, View archive, audio
-and video calls, account switching, "Forgot password?", "Continue with Google" until Google
-sign-in is configured (see below), the app store badges, footer links, and the emoji, location
-and accessibility options when creating a post.
+| Direct messages | Profile |
+|---|---|
+| ![Direct messages with a shared post](docs/images/messages.webp) | ![Profile with photo grid](docs/images/profile.webp) |
+
+| Post and comments | Dark mode | Phone |
+|---|---|---|
+| ![Post page](docs/images/post.webp) | ![Home feed in dark mode](docs/images/home-dark.webp) | <img src="docs/images/phone.webp" alt="Home feed on a phone" width="260"> |
+
+## Measured results
+
+| | Before | After |
+|---|---|---|
+| Home feed p95, reader following 2,000 people, 50 requests/s | 73 ms | **18 ms** |
+| Home feed peak throughput, same reader | 98 requests/s | **370 requests/s** |
+| Chat delivery p95 across two API instances, 2,000 open sockets, 200 messages/s | | **at most 19 ms** |
+
+"Before" is a tuned SQL query on every read; "after" is timelines precomputed in Valkey. All
+94,510 chat messages of the test arrived exactly once. Everything ran on one laptop, load generator
+included, so the numbers compare designs and are not production capacity. For readers following only
+50 people the plain query is faster. Method and full tables:
+[`docs/benchmarks/feed-and-chat.md`](docs/benchmarks/feed-and-chat.md).
+
+## Features
+
+- Sign up and log in with a password or Google, rotating refresh tokens, rate limits
+- Profiles with avatar and bio, follow and unfollow, username search
+- Posts with up to 10 photos, likes (double-tap too), comments
+- Home feed of the people you follow, loading more on scroll
+- 1-to-1 chat with message requests, read receipts, typing indicator and shared posts
+- Phone, tablet and desktop layouts, light and dark
+
+Instagram features the app does not have (Explore, Reels, notifications, stories, saved posts, calls)
+are shown as buttons marked "Coming soon".
+
+## How it works
+
+```mermaid
+flowchart LR
+  web["React web app"] -->|REST| api["API"]
+  web <-->|WebSocket| api
+  web -->|"presigned upload"| s3[("S3 storage")]
+  api --> pg[("PostgreSQL")]
+  api <-->|"timelines, counters, pub/sub"| vk[("Valkey")]
+  pg -->|"job queue"| worker["Worker"]
+  worker -->|"photo sizes"| s3
+  worker -->|"feed fan-out"| vk
+```
+
+- **Hybrid feed.** A new post is pushed into its followers' timelines; posts by accounts with
+  10,000+ followers are merged in when the feed is read. A lost timeline is rebuilt from Postgres.
+  [`feed.md`](docs/architecture/feed.md)
+- **Chat on several servers.** Each API instance subscribes to the Valkey channels of the users
+  connected to it. Resending a message never duplicates it, and clients catch up after a reconnect.
+  [`messages.md`](docs/architecture/messages.md)
+- **Background jobs in Postgres.** Jobs are written in the same transaction as the data, then run
+  with retries. Photos lose their metadata and get WebP sizes before anyone else sees them.
+  [`job-queue.md`](docs/architecture/job-queue.md), [`media.md`](docs/architecture/media.md)
+- **Buffered like counts.** Counted in Valkey, applied to Postgres every 5 seconds and checked
+  against the real likes. [`counters.md`](docs/architecture/counters.md#like-counts-buffered)
+- **Safe deployments.** Before a release, the version already running is started against the new
+  database schema; if it cannot start, the release stops. [`deployment.md`](docs/deployment.md)
+
+More: [module layout](docs/architecture.md), [sessions and security](docs/architecture/auth.md),
+[infrastructure](docs/infrastructure.md), [telemetry](docs/observability.md),
+[synthetic dataset](docs/benchmarks/dataset.md).
+
+**Stack:** Java 25, Spring Boot 4, PostgreSQL 18, Valkey, React 19, TypeScript, TanStack Query, Tailwind,
+Docker, Terraform, Google Cloud, Cloudflare (Pages, R2), GitHub Actions, Testcontainers, Vitest,
+Playwright, k6.
+
+**Status:** the app ran on Google Cloud and Cloudflare in December 2026 and is offline now to save cost;
+the Terraform code and deployment workflow are in the repository. Features were planned as
+[OpenSpec](openspec/) changes and built with Claude Code.
 
 ## Prerequisites
 
@@ -155,8 +200,9 @@ docker compose -f deploy/compose.dev.yaml --profile app up -d --build
 cd web && npx playwright install chromium && npm run e2e
 ```
 
-Every pull request runs the same checks in GitHub Actions; see [`docs/ci.md`](docs/ci.md). Commits
-on `main` that pass them are deployed to the demo environment: [`docs/deployment.md`](docs/deployment.md).
+Every pull request runs the same checks in GitHub Actions; see [`docs/ci.md`](docs/ci.md). The
+workflow that deployed `main` is switched off while the demo is offline:
+[`docs/deployment.md`](docs/deployment.md).
 
 ## Changing the API contract
 
@@ -177,4 +223,5 @@ Commit both files.
 
 The web UI foundation is derived from vibeX and shadcn/ui (both MIT); see
 [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md). The bundled common-password list comes
-from SecLists (MIT); see [`backend/THIRD_PARTY_NOTICES.md`](backend/THIRD_PARTY_NOTICES.md).
+from SecLists (MIT); see [`backend/THIRD_PARTY_NOTICES.md`](backend/THIRD_PARTY_NOTICES.md). The photos in
+the screenshots are CC0; see [`LICENSES.md`](backend/datagen/image-pool/LICENSES.md).
